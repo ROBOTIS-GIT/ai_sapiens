@@ -976,9 +976,25 @@ PolicyEntryResult ModeController::evaluate_state_entry(const StateRequest & requ
     return {EntryRejection::TransitionNotAllowed};
   }
 
-  return entry_validator_.evaluate(
-    behavior_for_state(request.name),
-    state_->sensors.orientation, state_->sensors.is_imu_usable);
+  EntryMotion motion;
+  if (state_->sensors.joint_vel.size() > 0) {
+    motion.fastest_joint_speed = state_->sensors.joint_vel.cwiseAbs().maxCoeff();
+  }
+  motion.angular_speed = state_->sensors.angular_velocity.norm();
+  motion.command = state_->teleop.velocity_command_normalized.cwiseAbs().maxCoeff();
+  const auto & behavior = behavior_for_state(request.name);
+  const auto result = entry_validator_.evaluate(
+    behavior, state_->sensors.orientation, state_->sensors.is_imu_usable,
+    state_->behavior_teleop_sources, motion);
+  if (behavior.wbc_teleop && result.allowed()) {
+    RCLCPP_INFO_THROTTLE(node_->get_logger(), *node_->get_clock(), 1000,
+      "[ModeController] teleop entry %s: fastest joint %.2f rad/s, base %.2f rad/s, "
+      "command %.2f (limits %.2f, %.2f, %.2f)",
+      request.name.c_str(), motion.fastest_joint_speed, motion.angular_speed, motion.command,
+      result.motion_limits.joint_speed, result.motion_limits.angular_speed,
+      result.motion_limits.command);
+  }
+  return result;
 }
 
 void ModeController::log_entry_rejection(
@@ -990,6 +1006,19 @@ void ModeController::log_entry_rejection(
       "gravity_error=%.1f deg limit=%.1f deg source=%s",
       mode_->active_state_name.c_str(), request.name.c_str(), entry_rejection_name(result.reason),
       result.tilt_error_deg, result.tilt_limit_deg, transition_reason_name(request.reason));
+    return;
+  }
+
+  if (result.reason == EntryRejection::TeleopRobotMoving) {
+    const auto & m = result.motion;
+    const auto & l = result.motion_limits;
+    RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 1000,
+      "[ModeController] entry rejected: active=%s requested=%s reason=%s fastest joint "
+      "%.2f/%.2f rad/s, base %.2f/%.2f rad/s, command %.2f/%.2f: stop in Velocity, then "
+      "reselect the mode",
+      mode_->active_state_name.c_str(), request.name.c_str(), entry_rejection_name(result.reason),
+      m.fastest_joint_speed, l.joint_speed, m.angular_speed, l.angular_speed, m.command,
+      l.command);
     return;
   }
 

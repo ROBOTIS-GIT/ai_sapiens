@@ -29,6 +29,10 @@
 #include "ai_sapiens_sim2real/controllers/policy_controller.hpp"
 #include "ai_sapiens_sim2real/sensor_handles/imu_sensor_handle.hpp"
 #include "ai_sapiens_sim2real/sensor_handles/joint_states_sensor_handle.hpp"
+#include "ai_sapiens_sim2real/policy/wbc_teleop/wbc_teleop_model.hpp"
+#include "ai_sapiens_sim2real/sensor_handles/teleop_reference_input_handle.hpp"
+#include "ai_sapiens_sim2real/sensor_handles/latent_command_input_handle.hpp"
+#include "ai_sapiens_sim2real/sensor_handles/teleop_source_input_handle.hpp"
 #include "ai_sapiens_sim2real/config/root_config.hpp"
 #include "ai_sapiens_sim2real/config/config_utils.hpp"
 
@@ -39,6 +43,8 @@ namespace ai_sapiens_sim2real
 //
 // ROS feedback topics   -> robot feedback inputs   -> SharedControlData::sensors
 // Teleop/API topics     -> operator command inputs -> SharedControlData::teleop/api
+// Teleop device status  -> teleop source inputs    -> SharedControlData::teleop_sources
+// WBC teleop topics     -> reference/latent inputs -> SharedControlData::teleop_references
 // ModeController        -> selects mode, authority, and velocity source
 // PolicyController      -> runs the active policy behavior
 // JointCommandPublisher -> publishes the final joint command
@@ -183,6 +189,7 @@ void Sim2RealNode::configure()
   initialize_shared_control_data();
   add_robot_feedback_inputs();
   add_operator_command_inputs();
+  add_wbc_teleop_inputs();
   add_mode_controller();
   add_policy_controller();
   add_joint_command_output();
@@ -266,6 +273,53 @@ void Sim2RealNode::add_operator_command_inputs()
   operator_command_inputs_ =
     add_operator_command_input_handles(
     control_loop_, node_, shared_data_, input_options, input_executor_.subscription_options());
+}
+
+void Sim2RealNode::add_wbc_teleop_inputs()
+{
+  // Device slots first: the entry gates point at them.
+  for (const auto & source : root_config_->teleop_sources()) {
+    control_loop_->add_sensor_handle(
+      std::make_shared<TeleopSourceInputHandle>(
+        node_,
+        &shared_data_->add_teleop_source_input(source.name),
+        source,
+        input_executor_.subscription_options()),
+      false);
+  }
+
+  // Teleoperation policies: one reference handle per topic, gated by their device.
+  for (const auto & behavior : root_config_->wbc_teleop_behaviors()) {
+    if (!behavior.available) {
+      RCLCPP_WARN(
+        node_->get_logger(), "[wbc_teleop] %s disabled: model asset not installed (optional)",
+        behavior.name.c_str());
+      continue;
+    }
+    // The entry gate checks the named device; a latent state without one has a
+    // null gate (the model is loaded, nothing else to check).
+    shared_data_->behavior_teleop_sources[behavior.name] = behavior.teleop_source.empty() ?
+      nullptr : &shared_data_->teleop_sources.at(behavior.teleop_source);
+    if (behavior.input == "latent") {
+      if (shared_data_->latent_commands.count(behavior.reference_topic) == 0U) {
+        control_loop_->add_sensor_handle(
+          std::make_shared<LatentCommandInputHandle>(
+            node_, &shared_data_->latent_commands[behavior.reference_topic],
+            behavior.reference_topic, input_executor_.subscription_options()),
+          false);
+      }
+      continue;
+    }
+    if (shared_data_->teleop_references.count(behavior.reference_topic) != 0U) {
+      continue;
+    }
+    control_loop_->add_sensor_handle(
+      std::make_shared<TeleopReferenceInputHandle>(
+        node_, &shared_data_->teleop_references[behavior.reference_topic],
+        behavior.reference_topic, wbc_teleop::reference_values_for_model(behavior.model),
+        input_executor_.subscription_options()),
+      false);
+  }
 }
 
 void Sim2RealNode::wait_for_teleop_input()

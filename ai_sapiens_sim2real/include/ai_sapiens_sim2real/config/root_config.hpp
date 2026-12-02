@@ -30,6 +30,8 @@
 
 #include "ai_sapiens_sim2real/config/authority_config.hpp"
 #include "ai_sapiens_sim2real/config/action_transition_config.hpp"
+#include "ai_sapiens_sim2real/config/teleop_source_config.hpp"
+#include "ai_sapiens_sim2real/config/wbc_teleop_behavior.hpp"
 #include "ai_sapiens_sim2real/config/mimic_behavior.hpp"
 #include "ai_sapiens_sim2real/config/root_sections/selectors_config.hpp"
 #include "ai_sapiens_sim2real/config/root_sections/state_behaviors_config.hpp"
@@ -90,6 +92,12 @@ public:
   // Every policy/mimic behavior, resolved and ready to instantiate a runtime.
   std::vector<PolicyBehavior> policy_behaviors() const;
 
+  // Operator devices named by wbc_teleop behaviors (root `teleop_sources`).
+  std::vector<TeleopSourceConfig> teleop_sources() const;
+
+  // Every wbc_teleop behavior with its model, reference stream and shaping.
+  std::vector<WbcTeleopBehavior> wbc_teleop_behaviors() const;
+
 private:
   MimicBehavior build_mimic_behavior(
     const std::string & name, const YAML::Node & behavior_node) const;
@@ -100,6 +108,11 @@ private:
     const std::filesystem::path & motion_file, float fps) const;
   PolicyBehavior read_policy_behavior(
     const std::string & name, const YAML::Node & behavior_node) const;
+  WbcTeleopBehavior read_wbc_teleop_behavior(
+    const std::string & name, const YAML::Node & behavior_node) const;
+  std::string read_on_loss_state(const YAML::Node & behavior_node, const std::string & path) const;
+  std::string read_teleop_source_name(
+    const YAML::Node & behavior_node, const std::string & path, bool required) const;
   YAML::Node behavior_node_with_mimic_defaults(const YAML::Node & behavior_node) const;
   std::optional<float> read_mimic_time_end(const YAML::Node & node) const;
   std::string read_mimic_on_complete(const YAML::Node & node) const;

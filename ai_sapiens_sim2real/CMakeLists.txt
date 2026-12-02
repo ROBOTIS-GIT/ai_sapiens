@@ -86,6 +86,11 @@ add_library(sim2real_core STATIC
   src/policy/diagnostics/action_fault_recorder.cpp
   src/policy/diagnostics/policy_diagnostics.cpp
   src/policy/diagnostics/policy_fault_capture.cpp
+  src/policy/wbc_teleop/bfm_core.cpp
+  src/policy/wbc_teleop/morph_core.cpp
+  src/policy/wbc_teleop/sonic_core.cpp
+  src/policy/wbc_teleop/wbc_teleop_models.cpp
+  src/policy/wbc_teleop/wbc_teleop_runtime.cpp
   src/policy/gait_clock.cpp
   src/policy/mimic/mimic_policy_runtime.cpp
   src/policy/mimic/motion_reference.cpp
@@ -97,6 +102,9 @@ add_library(sim2real_core STATIC
   src/policy/supermimic/supermimic_motion.cpp
   src/policy/supermimic/supermimic_observation.cpp
   src/policy/supermimic/supermimic_policy_runtime.cpp
+  src/sensor_handles/teleop_source_input_handle.cpp
+  src/sensor_handles/latent_command_input_handle.cpp
+  src/sensor_handles/teleop_reference_input_handle.cpp
   src/sensor_handles/imu_sensor_handle.cpp
   src/sensor_handles/joint_states_diagnostics.cpp
   src/sensor_handles/joint_states_sensor_handle.cpp
@@ -302,6 +310,8 @@ if(BUILD_TESTING)
   # comment the line when this package is in a git repo and when
   # a copyright and license is added to all source files
   set(ament_cmake_cpplint_FOUND TRUE)
+  # A MorphMimic release header kept byte-for-byte (its manifest checksum is tested).
+  set(AMENT_LINT_AUTO_FILE_EXCLUDE test/data/wbc_teleop/morph/model_constants.h)
   ament_lint_auto_find_test_dependencies()
 
   find_package(ament_cmake_gtest REQUIRED)
@@ -392,6 +402,14 @@ if(BUILD_TESTING)
     BLINK_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/data/blinkmimic"
     COMMON_POLICY_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/data/common/two_joint_policy"
     HISTORY_POLICY_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/data/common/four_frame_policy")
+
+  # wbc_teleop: SONIC core parity with the GR00T native core, config, entry gate,
+  # runtime on shape-only stub models, and the reference handle.
+  ament_add_gtest(test_wbc_teleop test/test_wbc_teleop.cpp
+    test/ros_test_main.cpp SKIP_LINKING_MAIN_LIBRARIES)
+  target_link_libraries(test_wbc_teleop sim2real_core)
+  target_compile_definitions(test_wbc_teleop PRIVATE
+    WBC_TELEOP_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/data/wbc_teleop")
 
   # AxisRange: zero-preserving normalize/scale/clamp helpers (header-only).
   ament_add_gtest(test_axis_range test/test_axis_range.cpp)

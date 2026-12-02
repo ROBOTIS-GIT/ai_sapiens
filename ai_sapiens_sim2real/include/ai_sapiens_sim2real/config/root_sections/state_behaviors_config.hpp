@@ -34,6 +34,9 @@ struct StateBehavior
 {
   BehaviorKind kind{BehaviorKind::Policy};
   bool mimic{false};
+  // kind: wbc_teleop. A teleoperation policy sim2real runs on an operator
+  // device's reference stream (see WbcTeleopRuntime).
+  bool wbc_teleop{false};
   std::string policy_name;
   double duration{3.0};
   std::vector<float> damping;

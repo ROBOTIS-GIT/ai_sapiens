@@ -62,8 +62,8 @@ private:
   // Runtime lookup follows the active mode's policy name.
   LoadedPolicyRuntimes::Entry * active_runtime_entry(const std::string & policy_name);
 
-  void enter_policy(PolicyRuntime & runtime, const ActionTransitionConfig & transition);
-  void update_policy(PolicyRuntime & runtime, const rclcpp::Duration & period);
+  void enter_policy(PolicyRuntimeBase & runtime, const ActionTransitionConfig & transition);
+  void update_policy(PolicyRuntimeBase & runtime, const rclcpp::Duration & period);
 
   rclcpp::Node::SharedPtr node_;
   // Reads the operator availability flag; owns the policy output buffers. Holds
@@ -78,7 +78,7 @@ private:
   // Stored by base pointer so mimic policies keep their derived behavior; the
   // active state's policy name selects which runtime drives the act stage.
   LoadedPolicyRuntimes runtimes_;
-  PolicyRuntime * active_runtime_{nullptr};  // Non-owning; cleared outside policy modes.
+  PolicyRuntimeBase * active_runtime_{nullptr};  // Non-owning; cleared outside policy modes.
   // SharedControlData::mode.transition_count value at our last runtime enter.
   uint64_t entered_transition_count_{0};
   // True after a posture or policy command; false at startup/reset or in damping.

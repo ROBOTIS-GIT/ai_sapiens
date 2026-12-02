@@ -34,6 +34,13 @@ PolicyEntryValidator PolicyEntryValidator::from_config(const RootConfig & config
     motion->seek(mimic.time_start);
     references.emplace(behavior.name, motion->root_quaternion());
   }
-  return PolicyEntryValidator(std::move(references));
+  MotionLimits motion_limits;
+  for (const auto & behavior : config.wbc_teleop_behaviors()) {
+    motion_limits.emplace(behavior.name, EntryMotionLimits{
+        static_cast<float>(behavior.entry_max_joint_speed),
+        static_cast<float>(behavior.entry_max_angular_speed),
+        static_cast<float>(behavior.entry_max_command)});
+  }
+  return PolicyEntryValidator(std::move(references), std::move(motion_limits));
 }
 }  // namespace ai_sapiens_sim2real

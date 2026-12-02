@@ -22,6 +22,7 @@
 #include <chrono>
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <Eigen/Dense>  // NOLINT(build/include_order)
@@ -30,6 +31,9 @@
 #include "ai_sapiens_sim2real/joint_command.hpp"
 #include "ai_sapiens_sim2real/config/sim2real_config.hpp"
 #include "ai_sapiens_sim2real/policy/gait_clock.hpp"
+#include "ai_sapiens_sim2real/policy/teleop_source_input.hpp"
+#include "ai_sapiens_sim2real/policy/wbc_teleop/latent_command_input.hpp"
+#include "ai_sapiens_sim2real/policy/wbc_teleop/teleop_reference_input.hpp"
 
 namespace ai_sapiens_sim2real
 {
@@ -198,6 +202,25 @@ struct SharedControlData
   // Command ranges of the active policy. Written by PolicyRuntime, read by the
   // operator-input handles.
   AxisRanges active_velocity_command_ranges;
+  // Operator devices (root teleop_sources), one slot per source. Each slot is
+  // written by its TeleopSourceInputHandle.
+  TeleopSourceInputs teleop_sources;
+  // Operator reference windows (kind: wbc_teleop), one slot per topic, each
+  // written by its TeleopReferenceInputHandle.
+  TeleopReferenceInputs teleop_references;
+  // External motion-token chunks (kind: wbc_teleop, input: latent), one slot per
+  // topic, each written by its LatentCommandInputHandle.
+  LatentCommandInputs latent_commands;
+  // Operator device gating each teleoperated behavior (by behavior name).
+  std::unordered_map<std::string, const TeleopSourceInput *> behavior_teleop_sources;
+
+  /**
+   * @brief Get or create the slot of a teleop source (startup only).
+   */
+  TeleopSourceInput & add_teleop_source_input(const std::string & source_name)
+  {
+    return teleop_sources[source_name];
+  }
 
   /**
    * @brief Pre-allocate vectors based on configuration.

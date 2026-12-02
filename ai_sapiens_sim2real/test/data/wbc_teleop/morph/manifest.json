@@ -1,0 +1,36 @@
+{
+  "source_policy_sha256": "b8ae1d31c9572cf02ab11e85f7e73402972f383ac7d7732178ce58bb4292bb7e",
+  "idle_interface": "motion_nominal",
+  "pose_interface": "human",
+  "packed_input": [
+    [
+      "obs_history",
+      930
+    ],
+    [
+      "goal_human",
+      2160
+    ],
+    [
+      "human_heading",
+      60
+    ],
+    [
+      "goal_motion",
+      670
+    ],
+    [
+      "use_human",
+      1
+    ]
+  ],
+  "output": [
+    "canonical_action",
+    29
+  ],
+  "files": {
+    "human_packed.onnx": "2324254d2320d3abc6882fb3b697b3a5d599bf0a8624c2650b0256288b7e602f",
+    "model_constants.h": "aa6f06377503750da635cfb163113f30a2d9f5a2a5b77a2382bc0a2d2202bace",
+    "k1.json": "1c7d4a2aaae23a4258b2fa5047923c6b2d8268cb68fbf20facf55a7312327f87"
+  }
+}
