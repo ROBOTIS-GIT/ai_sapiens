@@ -34,18 +34,18 @@ struct LoadedPolicyRuntimes
 {
   struct Entry
   {
-    PolicyRuntime * runtime;
+    PolicyRuntimeBase * runtime;
     ActionTransitionConfig action_transition;
     std::function<void()> select_reference;
     bool preserves_episode_on_reference_switch{false};
 
-    bool continues_episode(const PolicyRuntime * active) const
+    bool continues_episode(const PolicyRuntimeBase * active) const
     {
       return preserves_episode_on_reference_switch && runtime == active;
     }
   };
 
-  std::vector<std::unique_ptr<PolicyRuntime>> instances;
+  std::vector<std::unique_ptr<PolicyRuntimeBase>> instances;
   std::unordered_map<std::string, Entry> behaviors;
 };
 

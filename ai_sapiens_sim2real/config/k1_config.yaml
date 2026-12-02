@@ -71,10 +71,10 @@ selectors:
       200: MimicSquat
       201: MimicDance1
       202: MimicDance2
-      # 203:
-      # 204:
-      # 205:
-      # 206:
+      203: MimicTeleopGearSonic
+      204: MimicTeleopMorphMimic
+      205: MimicTeleopCycloBfm
+      206: MimicLatentGearSonic
       # 207:
       # 208:
       # 209:
@@ -136,6 +136,31 @@ state_machine:
     MimicDance2:
       parent: Mimic
       run: mimic_dance2
+    # PICO VR whole-body teleoperation (ai_sapiens_groot_wbc deploy branches).
+    # Entry requires a calibrated, tracking, IDLE PICO session and the model.
+    MimicTeleopGearSonic:
+      parent: Mimic
+      run: teleop_gear_sonic
+    MimicTeleopMorphMimic:
+      parent: Mimic
+      run: teleop_morph_mimic
+    MimicTeleopCycloBfm:
+      parent: Mimic
+      run: teleop_cyclo_bfm
+    # The GEAR-SONIC decoder driven by external motion tokens (a VLA) instead of
+    # the PICO: ai_sapiens_interfaces/WbcLatentCommand on /ai_sapiens/wbc/latent_command.
+    # No headset needed; without fresh tokens the robot holds the model's stand.
+    MimicLatentGearSonic:
+      parent: Mimic
+      run: teleop_gear_sonic_latent
+
+# Operator devices whose session gates the teleoperation states that name them
+# (teleop_source). The shared PICO relay (ai_sapiens_groot_wbc pico_relay) reports
+# OFF / IDLE / POSE, tracking and calibration on this topic.
+teleop_sources:
+  pico:
+    status_topic: /ai_sapiens/teleop/pico/status
+    status_timeout: 0.3
 
 state_behaviors:
   damping:
@@ -215,3 +240,96 @@ state_behaviors:
     kind: mimic
     asset: mimic/dance2
     motion: dance2.csv
+
+  # Whole-body teleoperation policies sim2real runs itself. The shared PICO
+  # relay sends the operator's reference window; sim2real adds the robot
+  # history, heading alignment and inference. The asset folder is the model as
+  # its WBC deploys it, installed per robot under an asset root; without it the
+  # state is unavailable (optional). See README "WBC teleop".
+  #   model sonic: SONIC export, smpl_reference
+  #   model morph (MorphMimic): native release, human_reference
+  # Each state runs with its model's deployment settings (the deploy branch's
+  # K1_WBC_* values the robots ran with).
+  # Every state rejects entry while the robot moves (teleop_robot_moving): stop in
+  # Velocity, wait about a second, then reselect. Limits entry_max_joint_speed 0.5 rad/s,
+  # entry_max_angular_speed 0.15 rad/s, entry_max_command 0.05 (normalized stick).
+  teleop_morph_mimic:         # feature-morphmimic-deploy robot_1025/1027 compose.live.json
+    kind: wbc_teleop
+    model: morph
+    asset: teleop/morph_mimic
+    optional: true
+    reference_topic: /lerobot/k1/human_reference
+    teleop_source: pico
+    ramp_seconds: 0.0
+    mode_transition_seconds: 2.0   # initial_offset blend (the model's mode transition)
+    # The deployment enforces slew limits, but in simulation they keep the policy from
+    # its fast balance recovery and it falls within ~2 s of walking (2026-12-01 replay).
+    enforce_slew_limits: false
+    enforce_effort_limit: true
+    startup: initial_offset        # K1_MORPH_STARTUP_METHOD over K1_WBC_TRANSITION_SECONDS
+    startup_seconds: 3.0
+    policy_action_transition:      # only the gains blend in; the startup offset moves the target
+      enabled: true
+      duration: 0.02
+  teleop_gear_sonic:             # k1_wbc_56000_candidate resolved_compose.json
+    kind: wbc_teleop
+    model: sonic
+    asset: teleop/gear_sonic
+    optional: true
+    reference_topic: /lerobot/k1/smpl_reference
+    reference_timeout: 0.3         # PICO Wi-Fi gaps reach 0.21 s; 0.2 flapped IDLE/POSE
+    teleop_source: pico
+    ramp_seconds: 1.5
+    # Entry and IDLE <-> POSE as the MorphMimic guard does (live target + decaying
+    # offset). The deployment's frozen 3 s transition / 2 s crossfade held the robot on
+    # the previous command and it fell forward when entered in POSE or while
+    # Velocity walked (2026-12-02 E2E); the offset passes balance corrections at once.
+    startup: initial_offset
+    startup_seconds: 3.0
+    mode_transition: initial_offset
+    mode_transition_seconds: 2.0
+    enforce_slew_limits: false
+    enforce_effort_limit: false
+    policy_action_transition:      # only the gains blend in; the startup offset moves the target
+      enabled: true
+      duration: 0.02
+  teleop_cyclo_bfm:           # cyclo_bfm feature-cyclo-wbc human policy (hc preview export)
+    kind: wbc_teleop
+    model: bfm
+    asset: teleop/cyclo_bfm        # sim2real.yaml, human_skeleton.json, human_encoder/decoder.onnx
+    optional: true
+    reference_topic: /lerobot/k1/bfm_reference
+    reference_timeout: 0.3
+    teleop_source: pico
+    ramp_seconds: 0.0
+    # Entry and IDLE <-> POSE with the live target + decaying offset, as for GEAR-SONIC.
+    startup: initial_offset
+    startup_seconds: 3.0
+    mode_transition: initial_offset
+    mode_transition_seconds: 2.0
+    enforce_slew_limits: false
+    enforce_effort_limit: false    # the export has no effort limits
+    policy_action_transition:
+      enabled: true
+      duration: 0.02
+  # Latent state: the decoder runs on WbcLatentCommand tokens of its own checkpoint
+  # (chunks of another checkpoint are dropped). Every SONIC state publishes its
+  # per-step token on /ai_sapiens/wbc/latent (WbcLatent).
+  teleop_gear_sonic_latent:
+    kind: wbc_teleop
+    model: sonic
+    input: latent
+    asset: teleop/gear_sonic
+    optional: true
+    reference_topic: /ai_sapiens/wbc/latent_command
+    reference_timeout: 0.3         # the last token of a chunk holds this long
+    ramp_seconds: 1.5
+    startup: initial_offset        # as teleop_gear_sonic
+    startup_seconds: 3.0
+    mode_transition: initial_offset
+    mode_transition_seconds: 2.0
+    enforce_slew_limits: false
+    enforce_effort_limit: false
+    policy_action_transition:
+      enabled: true
+      duration: 0.02

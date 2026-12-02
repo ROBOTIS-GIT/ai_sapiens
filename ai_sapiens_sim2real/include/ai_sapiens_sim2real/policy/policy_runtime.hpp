@@ -33,6 +33,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <yaml-cpp/yaml.h>  // NOLINT(build/include_order)
 
+#include "ai_sapiens_sim2real/interfaces/policy_runtime_base.hpp"
 #include "ai_sapiens_sim2real/policy/action_pipeline.hpp"
 #include "ai_sapiens_sim2real/policy/diagnostics/action_fault_record.hpp"
 #include "ai_sapiens_sim2real/policy/policy_action_result.hpp"
@@ -60,7 +61,7 @@ class PolicyDiagnostics;
  * observation manager an optional reference motion, since some observation
  * terms read one.
  */
-class PolicyRuntime
+class PolicyRuntime : public PolicyRuntimeBase
 {
 public:
   PolicyRuntime(
@@ -72,17 +73,17 @@ public:
     SharedControlData * shared_data,
     const MotionReference * reference_motion = nullptr,
     std::unique_ptr<PolicyObservation> observations = nullptr);
-  virtual ~PolicyRuntime();
+  ~PolicyRuntime() override;
 
   void set_fault_recorder(std::shared_ptr<ActionFaultRecorder> recorder);
-  void set_active_behavior(const std::string & state, const std::string & behavior);
+  void set_active_behavior(const std::string & state, const std::string & behavior) override;
 
-  void reset();
-  void enter();
-  PolicyUpdateResult update(const rclcpp::Duration & period);
-  void flush_diagnostics();
-  const JointCommand & target_command() const {return target_command_;}
-  const std::vector<size_t> & controlled_joints() const
+  void reset() override;
+  void enter() override;
+  PolicyUpdateResult update(const rclcpp::Duration & period) override;
+  void flush_diagnostics() override;
+  const JointCommand & target_command() const override {return target_command_;}
+  const std::vector<size_t> & controlled_joints() const override
   {
     return joint_context_.policy_to_controller;
   }

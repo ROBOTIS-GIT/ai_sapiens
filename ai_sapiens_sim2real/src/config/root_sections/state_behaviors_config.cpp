@@ -78,13 +78,17 @@ struct BehaviorKindSpec
   const char * name;
   BehaviorKind kind;
   bool mimic;
+  bool wbc_teleop;
 };
 
-constexpr std::array<BehaviorKindSpec, 4> kBehaviorKindSpecs{{
-  {"damping", BehaviorKind::Damping, false},
-  {"posture", BehaviorKind::Posture, false},
-  {"policy", BehaviorKind::Policy, false},
-  {"mimic", BehaviorKind::Policy, true},
+constexpr std::array<BehaviorKindSpec, 5> kBehaviorKindSpecs{{
+  {"damping", BehaviorKind::Damping, false, false},
+  {"posture", BehaviorKind::Posture, false, false},
+  {"policy", BehaviorKind::Policy, false, false},
+  {"mimic", BehaviorKind::Policy, true, false},
+  // A mimic-family state running a whole-body teleoperation policy on an
+  // operator device's reference stream (see WbcTeleopRuntime).
+  {"wbc_teleop", BehaviorKind::Policy, true, true},
 }};
 }  // namespace
 
@@ -150,6 +154,11 @@ StateBehavior StateBehaviorsConfig::read_behavior_payload(
   }
 
   behavior.policy_name = name;
+  if (behavior.wbc_teleop) {
+    // Models, topics and shaping are resolved by RootConfig::wbc_teleop_behaviors().
+    return behavior;
+  }
+
   require_policy_location(node, behavior_path);
   return behavior;
 }
@@ -299,6 +308,7 @@ StateBehavior StateBehaviorsConfig::parse_behavior_kind(const std::string & kind
       StateBehavior behavior;
       behavior.kind = spec.kind;
       behavior.mimic = spec.mimic;
+      behavior.wbc_teleop = spec.wbc_teleop;
       return behavior;
     }
   }

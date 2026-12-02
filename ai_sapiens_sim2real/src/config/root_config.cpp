@@ -16,9 +16,11 @@
 
 #include "ai_sapiens_sim2real/config/root_config.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -155,6 +157,18 @@ bool is_mimic_behavior(const YAML::Node & behavior_node)
   return behavior_node["kind"].as<std::string>() == "mimic";
 }
 
+bool is_wbc_teleop_behavior(const YAML::Node & behavior_node)
+{
+  const auto kind = behavior_node["kind"];
+  return kind && kind.as<std::string>() == "wbc_teleop";
+}
+
+// Per-joint target slew limits of the GR00T WBC K1 deployment (rad/s, K1 order;
+// K1_WBC_ACTIVE_TARGET_SLEW_RATES_RAD_S).
+const std::vector<double> kWbcTeleopSlewRates{
+  4.0, 3.0, 1.5, 3.0, 3.0, 2.5, 4.0, 3.5, 1.5, 3.0, 2.5, 2.0,
+  1.5, 8.0, 4.0, 5.5, 7.0, 5.5, 8.0, 4.0, 5.0, 7.0, 4.5};
+
 void require_positive_finite_timeout(double timeout, const std::string & path)
 {
   if (!std::isfinite(timeout) || timeout <= 0.0) {
@@ -171,6 +185,14 @@ void validate_teleop_timeouts(const OperatorCommandInputOptions & options)
     throw std::runtime_error(
             "teleop_input.vel_command_timeout must not exceed teleop_input.timeout");
   }
+}
+
+double read_optional_positive(
+  const YAML::Node & node, const std::string & key, double fallback, const std::string & path)
+{
+  const double value = node[key] ? node[key].as<double>() : fallback;
+  require_positive_finite_timeout(value, path + "." + key);
+  return value;
 }
 
 }  // namespace
@@ -205,6 +227,10 @@ RootConfig::RootConfig(const std::filesystem::path & path)
         selectors_config_,
         authority_config_).validate();
     });
+
+  // Fail at load time, like the rest of the schema, not at controller startup.
+  static_cast<void>(teleop_sources());
+  static_cast<void>(wbc_teleop_behaviors());
 }
 
 std::vector<std::string> RootConfig::controller_joints() const
@@ -286,6 +312,209 @@ std::vector<RootConfig::PolicyBehavior> RootConfig::policy_behaviors() const
 
       return behaviors;
     });
+}
+
+std::vector<TeleopSourceConfig> RootConfig::teleop_sources() const
+{
+  return with_yaml_file_context(
+    path_, "root config",
+    [&] {
+      std::vector<TeleopSourceConfig> sources;
+      const auto node = document_["teleop_sources"];
+      if (yaml_node_is_missing(node)) {
+        return sources;
+      }
+
+      require_yaml_map(node, "teleop_sources");
+      for (const auto & item : node) {
+        TeleopSourceConfig source;
+        source.name = item.first.as<std::string>();
+        const std::string path = "teleop_sources." + source.name;
+        require_yaml_map(item.second, path);
+        source.status_topic =
+        read_required_yaml_string(item.second["status_topic"], path + ".status_topic");
+        source.status_timeout =
+        read_optional_positive(item.second, "status_timeout", source.status_timeout, path);
+        sources.push_back(std::move(source));
+      }
+
+      return sources;
+    });
+}
+
+std::string RootConfig::read_on_loss_state(
+  const YAML::Node & behavior_node, const std::string & path) const
+{
+  // Stream loss hands control back to the velocity policy unless configured.
+  const auto state = behavior_node["on_loss"] ?
+    behavior_node["on_loss"].as<std::string>() : authority_config_.default_velocity_state;
+  const auto states = document_["state_machine"]["states"];
+  if (!states || !states[state]) {
+    throw std::runtime_error(path + ".on_loss references unknown state '" + state + "'");
+  }
+  return state;
+}
+
+std::string RootConfig::read_teleop_source_name(
+  const YAML::Node & behavior_node, const std::string & path, bool required) const
+{
+  if (!behavior_node["teleop_source"]) {
+    if (required) {
+      throw std::runtime_error(path + ".teleop_source is required");
+    }
+    return {};
+  }
+  const auto name =
+    read_required_yaml_string(behavior_node["teleop_source"], path + ".teleop_source");
+  const auto sources = document_["teleop_sources"];
+  if (yaml_node_is_missing(sources) || !sources[name]) {
+    throw std::runtime_error(
+      path + ".teleop_source references unknown teleop_sources entry '" + name + "'");
+  }
+  return name;
+}
+
+std::vector<WbcTeleopBehavior> RootConfig::wbc_teleop_behaviors() const
+{
+  return with_yaml_file_context(
+    path_, "root config",
+    [&] {
+      std::vector<WbcTeleopBehavior> behaviors;
+      std::unordered_map<std::string, const WbcTeleopBehavior *> topic_owner;
+      for (const auto & item : document_["state_behaviors"]) {
+        if (is_wbc_teleop_behavior(item.second)) {
+          behaviors.push_back(
+            read_wbc_teleop_behavior(item.first.as<std::string>(), item.second));
+        }
+      }
+      // One reference handle per topic: every state on it reads the same window
+      // (latent states sharing a topic each take only their checkpoint's tokens).
+      for (const auto & behavior : behaviors) {
+        const auto [it, inserted] = topic_owner.emplace(behavior.reference_topic, &behavior);
+        if (!inserted &&
+        (it->second->model != behavior.model || it->second->input != behavior.input))
+        {
+          throw std::runtime_error(
+            "state_behaviors." + behavior.name + ".reference_topic " + behavior.reference_topic +
+            " is used by " + it->second->name + " with another model or input");
+        }
+      }
+      return behaviors;
+    });
+}
+
+WbcTeleopBehavior RootConfig::read_wbc_teleop_behavior(
+  const std::string & name, const YAML::Node & behavior_node) const
+{
+  const std::string path = "state_behaviors." + name;
+  WbcTeleopBehavior behavior;
+  behavior.name = name;
+  if (behavior_node["model"]) {
+    behavior.model = behavior_node["model"].as<std::string>();
+  }
+  if (behavior.model != "sonic" && behavior.model != "morph" && behavior.model != "bfm") {
+    throw std::runtime_error(
+      path +
+        ".model must be sonic (GR00T SONIC encoder/decoder), morph (MorphMimic) or bfm (Cyclo-BFM)");
+  }
+  // Same asset roots as the ONNX policies; the folder is the model as its WBC
+  // deploys it: a SONIC export (training_contract.json +
+  // model_step_<N>_{encoder,decoder}.onnx) or a MorphMimic native release
+  // (manifest.json, k1.json, model_constants.h, human_packed.onnx).
+  behavior.optional = behavior_node["optional"] && behavior_node["optional"].as<bool>();
+  try {
+    behavior.model_dir = behavior_asset_path(behavior_node, name);
+  } catch (const std::runtime_error &) {
+    if (!behavior.optional) {
+      throw;
+    }
+    behavior.available = false;  // models are installed per robot, outside the repository
+  }
+  if (behavior_node["input"]) {
+    behavior.input = behavior_node["input"].as<std::string>();
+  }
+  if (behavior.input != "operator" && behavior.input != "latent") {
+    throw std::runtime_error(path + ".input must be operator or latent");
+  }
+  if (behavior.input == "latent" && behavior.model != "sonic") {
+    throw std::runtime_error(path + ": input latent needs a SONIC model (an exposed token)");
+  }
+  behavior.reference_topic =
+    read_required_yaml_string(behavior_node["reference_topic"], path + ".reference_topic");
+  // A latent state is driven by a program, not an operator device; it may still
+  // name one to end with its session.
+  behavior.teleop_source =
+    read_teleop_source_name(behavior_node, path, behavior.input == "operator");
+  if (behavior_node["latent_topic"]) {
+    behavior.latent_topic = behavior_node["latent_topic"].as<std::string>();
+  }
+  behavior.on_loss = read_on_loss_state(behavior_node, path);
+  if (behavior_node["ramp_seconds"]) {  // 0 disables the ramp (MorphMimic deployment)
+    behavior.ramp_seconds = behavior_node["ramp_seconds"].as<double>();
+    if (!std::isfinite(behavior.ramp_seconds) || behavior.ramp_seconds < 0.0) {
+      throw std::runtime_error(path + ".ramp_seconds must be finite and non-negative");
+    }
+  }
+  behavior.mode_transition_seconds = read_optional_positive(
+    behavior_node, "mode_transition_seconds", behavior.mode_transition_seconds, path);
+  behavior.reference_timeout =
+    read_optional_positive(behavior_node, "reference_timeout", behavior.reference_timeout, path);
+  behavior.slew_rates = behavior_node["slew_rates"] ?
+    behavior_node["slew_rates"].as<std::vector<double>>() : kWbcTeleopSlewRates;
+  if (behavior.slew_rates.size() != kWbcTeleopSlewRates.size() ||
+    !std::all_of(behavior.slew_rates.begin(), behavior.slew_rates.end(),
+    [](double r) {return std::isfinite(r) && r > 0.0;}))
+  {
+    throw std::runtime_error(path + ".slew_rates must list 23 positive values (rad/s)");
+  }
+  if (behavior_node["enforce_slew_limits"]) {
+    behavior.enforce_slew_limits = behavior_node["enforce_slew_limits"].as<bool>();
+  }
+  if (behavior_node["enforce_effort_limit"]) {
+    behavior.enforce_effort_limit = behavior_node["enforce_effort_limit"].as<bool>();
+  }
+  if (behavior_node["startup"]) {
+    behavior.startup = behavior_node["startup"].as<std::string>();
+  }
+  if (behavior.startup != "transition" && behavior.startup != "initial_offset") {
+    throw std::runtime_error(path + ".startup must be transition or initial_offset");
+  }
+  behavior.startup_seconds =
+    read_optional_positive(behavior_node, "startup_seconds", behavior.startup_seconds, path);
+  // The entry blends from the previous command to the policy target, like the
+  // WBC's 3 s transition from the measured posture.
+  behavior.action_transition = resolve_action_transition_config(
+    behavior_node["policy_action_transition"], policy_action_transition_,
+    path + ".policy_action_transition");
+  if (!behavior.action_transition.enabled || behavior.action_transition.duration <= 0.0) {
+    throw std::runtime_error(
+      path + " requires an enabled policy_action_transition with a positive duration");
+  }
+  if (behavior_node["mode_transition"]) {
+    behavior.mode_transition = behavior_node["mode_transition"].as<std::string>();
+    if (behavior.mode_transition != "crossfade" && behavior.mode_transition != "initial_offset") {
+      throw std::runtime_error(path + ".mode_transition must be crossfade or initial_offset");
+    }
+  }
+  for (auto [key, value] : {
+      std::pair<const char *, double *>{"entry_max_joint_speed", &behavior.entry_max_joint_speed},
+      {"entry_max_angular_speed", &behavior.entry_max_angular_speed},
+      {"entry_max_command", &behavior.entry_max_command}})
+  {
+    *value = read_optional_positive(behavior_node, key, *value, path);
+  }
+  if (behavior_node["pose_entry_hold_seconds"]) {
+    behavior.pose_entry_hold_seconds = behavior_node["pose_entry_hold_seconds"].as<double>();
+    if (!std::isfinite(behavior.pose_entry_hold_seconds) ||
+      behavior.pose_entry_hold_seconds < 0.0)
+    {
+      throw std::runtime_error(path + ".pose_entry_hold_seconds must be finite and >= 0");
+    }
+  } else {
+    behavior.pose_entry_hold_seconds = behavior.startup == "initial_offset" ?
+      behavior.startup_seconds : behavior.action_transition.duration;
+  }
+  return behavior;
 }
 
 RootConfig::PolicyBehavior RootConfig::read_policy_behavior(

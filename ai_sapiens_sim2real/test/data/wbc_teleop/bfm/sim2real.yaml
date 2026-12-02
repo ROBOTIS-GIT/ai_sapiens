@@ -1,0 +1,221 @@
+policy_joints:
+- left_hip_pitch_joint
+- left_hip_roll_joint
+- left_hip_yaw_joint
+- left_knee_joint
+- left_ankle_pitch_joint
+- left_ankle_roll_joint
+- right_hip_pitch_joint
+- right_hip_roll_joint
+- right_hip_yaw_joint
+- right_knee_joint
+- right_ankle_pitch_joint
+- right_ankle_roll_joint
+- waist_yaw_joint
+- left_shoulder_pitch_joint
+- left_shoulder_roll_joint
+- left_shoulder_yaw_joint
+- left_elbow_joint
+- left_wrist_roll_joint
+- right_shoulder_pitch_joint
+- right_shoulder_roll_joint
+- right_shoulder_yaw_joint
+- right_elbow_joint
+- right_wrist_roll_joint
+step_dt: 0.02
+joint_properties:
+  left_hip_pitch_joint:
+    default_position: -0.3
+    stiffness: 76.5
+    damping: 4.87
+    position_limit:
+    - -2.44
+    - 2.44
+  left_hip_roll_joint:
+    default_position: 0.0
+    stiffness: 76.5
+    damping: 4.87
+    position_limit:
+    - -0.611
+    - 2.53
+  left_hip_yaw_joint:
+    default_position: 0.0
+    stiffness: 76.5
+    damping: 4.87
+    position_limit:
+    - -3.14
+    - 3.14
+  left_knee_joint:
+    default_position: 0.63
+    stiffness: 76.5
+    damping: 4.87
+    position_limit:
+    - 0.0
+    - 2.36
+  left_ankle_pitch_joint:
+    default_position: -0.33
+    stiffness: 76.5
+    damping: 4.87
+    position_limit:
+    - -0.785
+    - 0.785
+  left_ankle_roll_joint:
+    default_position: 0.0
+    stiffness: 22.3
+    damping: 1.42
+    position_limit:
+    - -0.524
+    - 0.524
+  right_hip_pitch_joint:
+    default_position: -0.3
+    stiffness: 76.5
+    damping: 4.87
+    position_limit:
+    - -2.44
+    - 2.44
+  right_hip_roll_joint:
+    default_position: 0.0
+    stiffness: 76.5
+    damping: 4.87
+    position_limit:
+    - -2.53
+    - 0.611
+  right_hip_yaw_joint:
+    default_position: 0.0
+    stiffness: 76.5
+    damping: 4.87
+    position_limit:
+    - -3.14
+    - 3.14
+  right_knee_joint:
+    default_position: 0.63
+    stiffness: 76.5
+    damping: 4.87
+    position_limit:
+    - 0.0
+    - 2.36
+  right_ankle_pitch_joint:
+    default_position: -0.33
+    stiffness: 76.5
+    damping: 4.87
+    position_limit:
+    - -0.785
+    - 0.785
+  right_ankle_roll_joint:
+    default_position: 0.0
+    stiffness: 22.3
+    damping: 1.42
+    position_limit:
+    - -0.524
+    - 0.524
+  waist_yaw_joint:
+    default_position: 0.0
+    stiffness: 76.5
+    damping: 4.87
+    position_limit:
+    - -6.28
+    - 6.28
+  left_shoulder_pitch_joint:
+    default_position: 0.2
+    stiffness: 22.3
+    damping: 1.42
+    position_limit:
+    - -3.14
+    - 3.14
+  left_shoulder_roll_joint:
+    default_position: 0.2
+    stiffness: 22.3
+    damping: 1.42
+    position_limit:
+    - 0.0
+    - 3.14
+  left_shoulder_yaw_joint:
+    default_position: 0.0
+    stiffness: 22.3
+    damping: 1.42
+    position_limit:
+    - -3.14
+    - 3.14
+  left_elbow_joint:
+    default_position: 0.95
+    stiffness: 22.3
+    damping: 1.42
+    position_limit:
+    - -0.785
+    - 2.18
+  left_wrist_roll_joint:
+    default_position: 0.0
+    stiffness: 22.3
+    damping: 1.42
+    position_limit:
+    - -3.14
+    - 3.14
+  right_shoulder_pitch_joint:
+    default_position: 0.2
+    stiffness: 22.3
+    damping: 1.42
+    position_limit:
+    - -3.14
+    - 3.14
+  right_shoulder_roll_joint:
+    default_position: -0.2
+    stiffness: 22.3
+    damping: 1.42
+    position_limit:
+    - -3.14
+    - 0.0
+  right_shoulder_yaw_joint:
+    default_position: 0.0
+    stiffness: 22.3
+    damping: 1.42
+    position_limit:
+    - -3.14
+    - 3.14
+  right_elbow_joint:
+    default_position: 0.95
+    stiffness: 22.3
+    damping: 1.42
+    position_limit:
+    - -0.785
+    - 2.18
+  right_wrist_roll_joint:
+    default_position: 0.0
+    stiffness: 22.3
+    damping: 1.42
+    position_limit:
+    - -3.14
+    - 3.14
+commands: {}
+actions:
+  joint_pos:
+    clip: null
+    scale:
+    - 0.317
+    - 0.317
+    - 0.317
+    - 0.317
+    - 0.317
+    - 0.53
+    - 0.317
+    - 0.317
+    - 0.317
+    - 0.317
+    - 0.317
+    - 0.53
+    - 0.317
+    - 0.53
+    - 0.53
+    - 0.53
+    - 0.53
+    - 0.53
+    - 0.53
+    - 0.53
+    - 0.53
+    - 0.53
+    - 0.53
+    offset: default_position
+observations:
+  cyclo_wbc_human:
+    schema: cyclo.wbc.smpl24.preview.v2
+    topic: /movin_228/cyclo_wbc/preview_command
+    slot_228_guard: true

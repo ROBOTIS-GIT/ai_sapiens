@@ -22,6 +22,7 @@
 
 #include "ai_sapiens_sim2real/policy/mimic/mimic_policy_runtime.hpp"
 #include "ai_sapiens_sim2real/policy/blinkmimic/blinkmimic_policy_runtime.hpp"
+#include "ai_sapiens_sim2real/policy/wbc_teleop/wbc_teleop_runtime.hpp"
 #include "ai_sapiens_sim2real/policy/supermimic/supermimic_policy_runtime.hpp"
 
 namespace ai_sapiens_sim2real
@@ -74,6 +75,8 @@ private:
   LoadedPolicyRuntimes::Entry load_supermimic(
     SharedControlData * data, const RootConfig::PolicyBehavior & behavior,
     const Sim2RealConfig & config, RuntimeCache & cache);
+  LoadedPolicyRuntimes::Entry load_wbc_teleop(
+    SharedControlData * data, const WbcTeleopBehavior & behavior);
   PolicyRuntime * add_runtime(SharedControlData * data, std::unique_ptr<PolicyRuntime> runtime);
 
   rclcpp::Node::SharedPtr node_;
@@ -93,6 +96,13 @@ LoadedPolicyRuntimes PolicyRuntimeLoader::load(
   for (size_t i = 0; i < behaviors.size(); ++i) {
     loaded_.behaviors.emplace(behaviors[i].name,
       load_runtime(shared_data, behaviors[i], configs[i], cache));
+  }
+
+  // Teleoperation policies load their models here like any other policy.
+  for (const auto & behavior : root_config.wbc_teleop_behaviors()) {
+    if (behavior.available) {
+      loaded_.behaviors.emplace(behavior.name, load_wbc_teleop(shared_data, behavior));
+    }
   }
   return std::move(loaded_);
 }
@@ -180,6 +190,15 @@ LoadedPolicyRuntimes::Entry PolicyRuntimeLoader::load_supermimic(
     behavior.mimic.has_value()};
 }
 
+LoadedPolicyRuntimes::Entry PolicyRuntimeLoader::load_wbc_teleop(
+  SharedControlData * data, const WbcTeleopBehavior & behavior)
+{
+  auto runtime = std::make_unique<WbcTeleopRuntime>(node_, behavior, data);
+  auto * raw = runtime.get();
+  loaded_.instances.push_back(std::move(runtime));
+  return {raw, behavior.action_transition, {}};
+}
+
 PolicyRuntime * PolicyRuntimeLoader::add_runtime(
   SharedControlData * shared_data, std::unique_ptr<PolicyRuntime> runtime)
 {
@@ -188,8 +207,9 @@ PolicyRuntime * PolicyRuntimeLoader::add_runtime(
   }
 
   runtime->set_fault_recorder(fault_recorder_);
+  auto * raw = runtime.get();
   loaded_.instances.push_back(std::move(runtime));
-  return loaded_.instances.back().get();
+  return raw;
 }
 
 }  // namespace

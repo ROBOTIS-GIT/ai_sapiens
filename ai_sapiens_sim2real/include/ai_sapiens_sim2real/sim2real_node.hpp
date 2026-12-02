@@ -94,6 +94,7 @@ private:
   void initialize_shared_control_data();
   void add_robot_feedback_inputs();
   void add_operator_command_inputs();
+  void add_wbc_teleop_inputs();
   void wait_for_teleop_input();
   void add_mode_controller();
   void add_mode_ros_interface();

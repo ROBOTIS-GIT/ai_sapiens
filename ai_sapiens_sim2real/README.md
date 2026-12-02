@@ -70,7 +70,7 @@ The active mode has two independent dimensions.
 | --- | --- | --- |
 | State | `Velocity` | A named FSM node under `state_machine.states`; owns transitions and references a behavior through `run`. |
 | Behavior | `velocity_policy` | A named execution configuration under `state_behaviors`. |
-| Behavior kind | `policy` | The execution category: `damping`, `posture`, `policy`, or `mimic`. |
+| Behavior kind | `policy` | The execution category: `damping`, `posture`, `policy`, `mimic`, or `wbc_teleop`. |
 | Authority | `MANUAL` | Who owns commands and mode selection: `MANUAL`, `API_WARMUP`, or `API`. |
 
 ### Behavior
@@ -81,6 +81,7 @@ The active mode has two independent dimensions.
 | `posture` | Interpolate from measured positions to a configured target posture. |
 | `policy` | Run an ONNX policy using its own `sim2real.yaml`. |
 | `mimic` | Run a policy with reference-motion playback; internally a policy behavior. |
+| `wbc_teleop` | Run a whole-body teleoperation policy (GR00T SONIC encoder/decoder, MorphMimic) on an operator device's reference stream; a mimic-family policy behavior. See [WBC teleop](#wbc-teleop). |
 
 States and transitions are defined under `state_machine`. A concrete state
 references one entry under `state_behaviors` through its `run` field. Abstract
@@ -156,7 +157,7 @@ sections:
 | `teleop_conditions` | Semantic input conditions such as Damping or Velocity. |
 | `selectors` | Selector-code to concrete-state mappings. |
 | `state_machine` | Initial state, states, parents, and transitions. |
-| `state_behaviors` | Damping, posture, policy, and mimic execution details. |
+| `state_behaviors` | Damping, posture, policy, mimic, and WBC teleop execution details. |
 | `authority` | API entry checks, warmup, and default velocity state. |
 | `mimic_defaults` | Optional shared defaults for mimic playback. |
 
@@ -202,6 +203,157 @@ assets/k1/locomotion/velocity/walk_default/params/sim2real.yaml
 
 Use `policy_path` and `sim2real_yaml_path` together when the standard asset
 layout is not suitable.
+
+### WBC teleop
+
+A `wbc_teleop` state runs a whole-body teleoperation policy inside sim2real,
+synchronously on the policy tick like every other policy. The operator's
+device relay does the device-side work (the shared PICO relay: tracking,
+A+B+X+Y calibration, the reference window); sim2real does everything that
+needs the robot. `model` selects the policy family:
+
+| | `model: sonic` (GEAR-SONIC) | `model: morph` (MorphMimic) |
+| --- | --- | --- |
+| Reference | `/lerobot/k1/smpl_reference` (9 + 780: SMPL joints, roots, wrists) | `/lerobot/k1/human_reference` (9 + 1680: 10 x 24 joints, position + wxyz) |
+| Asset | SONIC export: `training_contract.json`, `model_step_<N>_{encoder,decoder}.onnx` | native release: `manifest.json`, `k1.json`, `model_constants.h`, `human_packed.onnx` (checksums verified) |
+| Observation | term-major 750-value history; robot-frame SMPL encoder input (POSE, heading fixed per epoch) or the robot-branch idle encoder (IDLE) | frame-major 930-value history; operator window turned onto the robot (heading and origin fixed per epoch), torso-relative human and heading goals; nominal-stand Motion goal (IDLE) |
+| Inference | encoder (1591 → 64) and decoder (64 + 750 → 23) | one packed model (3821 → 29 canonical actions) |
+| Action | clip 20, ramp over `ramp_seconds`, `target = nominal + scale · action` | the same, through the canonical-29 → K1 permutation |
+| IDLE ↔ POSE | crossfade from the previous target (GR00T WBC server) | live target plus the switch-time offset, decaying (MorphMimic guard) |
+
+Shared by both: joint range clamp, per-joint `slew_rates` and an estimated-effort
+check (rejections use the policy action-fault budget), each switchable so a state
+runs with its model's deployment settings (the deploy branch's `K1_WBC_*`):
+
+| Setting | Key (default) | GEAR-SONIC | MorphMimic |
+| --- | --- | --- | --- | --- |
+| Action ramp | `ramp_seconds` (1.5) | 1.5 | 0 |
+| IDLE ↔ POSE blend | `mode_transition_seconds` (2.0) | 2.0 crossfade | 2.0 initial offset |
+| Target slew limit | `enforce_slew_limits` (true) | off | off (deployment: on) |
+| Estimated effort | `enforce_effort_limit` (true) | off | on |
+| Entry | `startup` (`transition`), `startup_seconds` (3.0) | transition 3 s | `initial_offset` 3 s |
+
+`startup: transition` is sim2real's policy entry (`policy_action_transition`,
+blending the previous command into the policy target); `initial_offset` follows
+the live target plus the entry-time difference to the measured posture, decaying
+over `startup_seconds`, as the MorphMimic guard does (its
+`policy_action_transition` then only blends the gains in). Orientation is guarded by
+the mimic-state failsafe of the mode controller, as for every mimic state.
+
+```yaml
+state_behaviors:
+  teleop_gear_sonic:
+    kind: wbc_teleop
+    model: sonic
+    asset: teleop/gear_sonic             # SONIC export: training_contract.json + model_step_<N>_{encoder,decoder}.onnx
+    optional: true                    # start without the asset; the state is then unavailable
+    reference_topic: /lerobot/k1/smpl_reference
+    teleop_source: pico               # required: gates entry and ends the state
+    policy_action_transition:         # entry blend, like the WBC's 3 s transition
+      enabled: true
+      duration: 3.0
+    # ramp_seconds: 1.5
+    # mode_transition_seconds: 1.0
+    # reference_timeout: 0.2          # POSE needs a reference this fresh, else IDLE (K1: 0.3)
+    # slew_rates: [23 values, rad/s]  # default: the WBC K1 deployment's
+  teleop_morph_mimic:
+    kind: wbc_teleop
+    model: morph
+    asset: teleop/morph_mimic         # MorphMimic native release folder
+    optional: true
+    reference_topic: /lerobot/k1/human_reference
+    teleop_source: pico
+    policy_action_transition:
+      enabled: true
+      duration: 3.0
+```
+
+The asset folder is the model exactly as its WBC deploys it, validated at
+load like the WBC does: a SONIC `training_contract.json` (joint order, nominal
+pose, Kp/Kd, action scale, joint and effort limits, Isaac/K1 maps, encoder
+selectors), or a MorphMimic release whose manifest checksums, packed layout
+and frozen constants (`model_constants.h` against `k1.json`) must agree. Models are installed per robot under an asset
+root (for example `/workspace/ai_sapiens_sim2real_external_assets/k1/teleop/`),
+not committed. Entry and exit follow the operator device rules above; tracking
+loss drops the relay to IDLE and the policy holds the stand. The SONIC math
+matches the GR00T K1 native core and the MorphMimic math its native engine,
+term for term (`test_wbc_teleop`; fixtures from
+`test/data/wbc_teleop/generate_fixtures.py` and `generate_morph_fixtures.py`).
+
+#### Operator device (`teleop_source`)
+
+A `wbc_teleop` behavior names its operator device from the root `teleop_sources`
+map. Its relay reports the operator's session as `TeleopSourceStatus` (`mode`
+OFF / IDLE / POSE, tracking, `calibrated`, `calibration_id`, advancing `sequence`),
+so sim2real checks the person, not only the controller:
+
+```yaml
+teleop_sources:
+  pico:
+    status_topic: /ai_sapiens/teleop/pico/status   # TeleopSourceStatus
+    status_timeout: 0.3                            # optional, seconds
+
+state_behaviors:
+  teleop_gear_sonic:
+    kind: wbc_teleop
+    teleop_source: pico
+```
+
+| Stage | Rule | Outcome |
+| --- | --- | --- |
+| Entry (checked first) | Device status fresh, tracking (connected, not frozen), calibrated, `mode` IDLE or POSE | Otherwise rejected (`teleop_source_stale`, `_not_tracking`, `_not_calibrated`, `_not_idle`) |
+| Every tick | Status fresh, `mode` not OFF, same `calibration_id` as at entry | Otherwise `on_loss` (`teleop_source_stale`, `_stopped`, `_recalibrated`) |
+
+A state may also be entered while the source is in POSE, for
+example back from Velocity with the operator still driving: the first reference
+after entry drives the robot from a new heading epoch, so the operator should
+stand in the IDLE pose when requesting it (sim2real logs a warning).
+
+Tracking loss during a session is not an exit: the relay drops POSE to IDLE and
+the controller keeps the robot on its stand. On K1 the WBC teleop states
+use the shared PICO relay (`ai_sapiens_groot_wbc`, `pico_relay/`), whose
+A+B+X+Y calibration and emergency stop drive these rules.
+
+#### Latent interface (SONIC models)
+
+GR00T SONIC is an encoder (reference -> 64-value motion token) and a decoder
+(token + robot history -> joint action). sim2real exposes the token in both
+directions, the way the upstream GR00T SONIC VLA runner drives the C++ loop
+(its "latent protocol v4"), as ROS 2 messages any Zenoh client can use
+(`zenoh_ros2_sdk`, no ROS installation; see the `wbc_latent_link` client):
+
+| Direction | Topic | Type | When |
+| --- | --- | --- | --- |
+| Output | `latent_topic` (default `/ai_sapiens/wbc/latent`) | `WbcLatent` | every policy step of a SONIC state: the token the decoder ran on, with `mode` (IDLE, POSE, LATENT), `state` and `checkpoint` |
+| Input | `reference_topic` of an `input: latent` state | `WbcLatentCommand` | token chunks (1 to 64 tokens, `dt` apart), e.g. from a VLA |
+
+`checkpoint` is `<source_checkpoint_sha256 first 16 hex>@<step>` from the
+model's `training_contract.json`: tokens mean something only to their own
+checkpoint, so a latent state drops chunks of another one (several SONIC
+models can share a command topic). MorphMimic is a single packed graph without
+an exposed token; it neither publishes nor accepts one.
+
+An `input: latent` state (K1: `MimicLatentGearSonic` 206)
+needs no operator device. It runs the decoder on the command's token for now
+(`tokens[k]` belongs to `k * dt` after receipt; a newer chunk replaces it) and
+holds the last token for `reference_timeout`; without a fresh token it runs the
+encoder's IDLE stand. LATENT <-> IDLE switches blend over
+`mode_transition_seconds`; ramp, entry transition, joint range, effort checks
+and the mimic tilt failsafe are the same as for the operator states. Sending
+chunks of several tokens (the upstream VLA sends 40 every 0.4 s) keeps the
+robot on the VLA's plan through network jitter.
+
+```yaml
+  teleop_gear_sonic_latent:
+    kind: wbc_teleop
+    model: sonic
+    input: latent                     # operator (default) | latent
+    asset: teleop/gear_sonic
+    optional: true
+    reference_topic: /ai_sapiens/wbc/latent_command
+    # teleop_source: pico             # optional: end with that device's session
+    # latent_topic: /ai_sapiens/wbc/latent   # "" disables the per-step output
+```
 
 ## Build
 
@@ -274,6 +426,10 @@ Default runtime interfaces are:
 | Input | `/ai_sapiens_rc/status` | `ai_sapiens_interfaces/msg/RcStatus` |
 | Input | `/ai_sapiens/api_heartbeat` | `ai_sapiens_interfaces/msg/ApiHeartbeat` |
 | Input | `/cmd_vel` | `geometry_msgs/msg/Twist` |
+| Input | `teleop_sources` `status_topic` (per device) | `ai_sapiens_interfaces/msg/TeleopSourceStatus` |
+| Input | `wbc_teleop` `reference_topic` (per topic) | `std_msgs/msg/Float64MultiArray` (reference v1: SMPL 789, human 1689) |
+| Input | `wbc_teleop` `input: latent` `reference_topic` (per topic) | `ai_sapiens_interfaces/msg/WbcLatentCommand` |
+| Output | `wbc_teleop` `latent_topic` (SONIC states, default `/ai_sapiens/wbc/latent`) | `ai_sapiens_interfaces/msg/WbcLatent` |
 | Output | `/joint_group_impedance_controller/commands` | `ai_sapiens_interfaces/msg/JointImpedanceCommand` |
 | Output | `/ai_sapiens/mode_status` | `ai_sapiens_interfaces/msg/ModeStatus` |
 | Service | `/ai_sapiens/set_mode_by_name` | `ai_sapiens_interfaces/srv/SetModeByName` |
@@ -305,7 +461,8 @@ colcon test-result --verbose
 
 The suite covers configuration validation, state-machine and startup gates,
 failsafe and authority priority, API/mimic handoffs, request-gate concurrency,
-action helpers, gait timing, and motion playback.
+action helpers, gait timing, motion playback, and WBC teleop (model math
+parity, entry gates, reference and latent inputs).
 
 ### Mode transition smoke tests
 
@@ -342,6 +499,13 @@ Recommended reading order:
    policy loading, entry, per-tick execution, and command transition management.
 5. [`src/policy/policy_runtime.cpp`](src/policy/policy_runtime.cpp): observation,
    ONNX inference, and validated target command generation.
+   [`src/policy/wbc_teleop/wbc_teleop_runtime.cpp`](src/policy/wbc_teleop/wbc_teleop_runtime.cpp)
+   runs the teleoperation policies on the same `PolicyRuntimeBase` interface
+   ([`wbc_teleop_models.cpp`](src/policy/wbc_teleop/wbc_teleop_models.cpp): SONIC and
+   MorphMimic models; [`sonic_core.cpp`](src/policy/wbc_teleop/sonic_core.cpp),
+   [`morph_core.cpp`](src/policy/wbc_teleop/morph_core.cpp): observation and action math);
+   [`src/sensor_handles/teleop_source_input_handle.cpp`](src/sensor_handles/teleop_source_input_handle.cpp)
+   reads the operator device session they check.
 6. [`src/config/root_config.cpp`](src/config/root_config.cpp): root schema and
    asset resolution.
 7. [`src/config/sim2real_config.cpp`](src/config/sim2real_config.cpp): per-policy

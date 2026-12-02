@@ -114,7 +114,7 @@ void PolicyController::update(
 }
 
 void PolicyController::enter_policy(
-  PolicyRuntime & runtime, const ActionTransitionConfig & transition)
+  PolicyRuntimeBase & runtime, const ActionTransitionConfig & transition)
 {
   const double duration = can_blend_from_previous_ && transition.enabled ?
     transition.duration : 0.0;
@@ -126,7 +126,8 @@ void PolicyController::enter_policy(
   can_blend_from_previous_ = true;
 }
 
-void PolicyController::update_policy(PolicyRuntime & runtime, const rclcpp::Duration & period)
+void PolicyController::update_policy(
+  PolicyRuntimeBase & runtime, const rclcpp::Duration & period)
 {
   const auto result = runtime.update(period);
   command_transition_.update(period.seconds(), result, runtime.target_command(), output_->command);
