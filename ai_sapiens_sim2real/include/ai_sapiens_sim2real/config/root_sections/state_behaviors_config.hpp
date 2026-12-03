@@ -37,6 +37,8 @@ struct StateBehavior
   // kind: wbc_teleop. A teleoperation policy sim2real runs on an operator
   // device's reference stream (see WbcTeleopRuntime).
   bool wbc_teleop{false};
+  // kind: policy with a teleop_source (Cyclo-BFM): the same entry gate.
+  bool operator_gated{false};
   std::string policy_name;
   double duration{3.0};
   std::vector<float> damping;

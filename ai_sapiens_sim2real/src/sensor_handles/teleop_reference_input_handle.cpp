@@ -79,7 +79,13 @@ const char * TeleopReferenceInputHandle::on_reference(const std_msgs::msg::Float
     v.begin() + wbc_teleop::kReferenceHeader, v.end(), pending_.values.begin(),
     [](double x) {return static_cast<float>(x);});
   ++pending_.count;
-  pending_.received_at = std::chrono::steady_clock::now();
+  // Slot 8 is how old the newest operator sample already was when the relay sent
+  // it (its capture age for Cyclo-BFM): the window is aged from the capture, as
+  // the hc bridge's capture stamp did, not from this arrival alone.
+  const double sent_age = std::clamp(v[8], 0.0, 1.0);
+  pending_.received_at = std::chrono::steady_clock::now() -
+    std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+    std::chrono::duration<double>(sent_age));
   buffer_.writeFromNonRT(pending_);
   return nullptr;
 }

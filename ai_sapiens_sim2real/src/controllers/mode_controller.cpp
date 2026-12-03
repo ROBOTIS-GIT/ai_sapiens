@@ -986,7 +986,7 @@ PolicyEntryResult ModeController::evaluate_state_entry(const StateRequest & requ
   const auto result = entry_validator_.evaluate(
     behavior, state_->sensors.orientation, state_->sensors.is_imu_usable,
     state_->behavior_teleop_sources, motion);
-  if (behavior.wbc_teleop && result.allowed()) {
+  if ((behavior.wbc_teleop || behavior.operator_gated) && result.allowed()) {
     RCLCPP_INFO_THROTTLE(node_->get_logger(), *node_->get_clock(), 1000,
       "[ModeController] teleop entry %s: fastest joint %.2f rad/s, base %.2f rad/s, "
       "command %.2f (limits %.2f, %.2f, %.2f)",

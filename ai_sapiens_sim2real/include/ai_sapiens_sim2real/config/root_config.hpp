@@ -65,6 +65,15 @@ public:
     std::filesystem::path sim2real_config_path;
     std::optional<MimicBehavior> mimic;
     ActionTransitionConfig action_transition;
+    // An operator-driven policy (Cyclo-BFM): teleop_source gates entry and ends the
+    // state with the session (on_loss); optional when its asset is installed per robot.
+    std::string teleop_source;
+    std::string on_loss;
+    bool optional{false};
+    bool available{true};
+    double entry_max_joint_speed{0.5};
+    double entry_max_angular_speed{0.15};
+    double entry_max_command{0.05};
   };
 
   explicit RootConfig(const std::filesystem::path & path);

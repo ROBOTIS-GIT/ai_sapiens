@@ -33,7 +33,7 @@ namespace ai_sapiens_sim2real::wbc_teleop
 constexpr size_t kTeleopJoints = 23;  // K1 hardware order
 // A device relay reference: 9 metadata values, then the model's window.
 constexpr size_t kReferenceHeader = 9;
-constexpr size_t kMaxReferenceValues = 1680;  // largest window (MorphMimic, Cyclo-BFM human)
+constexpr size_t kMaxReferenceValues = 1680;  // largest window (MorphMimic)
 // External motion tokens (GR00T SONIC latent, ai_sapiens_interfaces/WbcLatentCommand).
 constexpr size_t kLatentValues = 64;
 constexpr size_t kMaxLatentFrames = 64;  // one chunk (the upstream VLA horizon is 40)
@@ -104,6 +104,9 @@ public:
   // Models without an exposed latent (MorphMimic: one packed graph) return
   // nullptr and an empty string; they cannot run in LATENT.
   virtual const float * latent() const {return nullptr;}
+  // Values per token (SONIC 64, MorphMimic 32) and whether the last step made one.
+  virtual size_t latent_size() const {return kLatentValues;}
+  virtual bool latent_valid() const {return true;}
   virtual std::string checkpoint() const {return {};}
 
   // Called on state entry: histories restart from the next observation.

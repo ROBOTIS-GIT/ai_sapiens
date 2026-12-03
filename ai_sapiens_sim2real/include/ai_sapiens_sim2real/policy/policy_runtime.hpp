@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <iostream>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -76,6 +77,13 @@ public:
   ~PolicyRuntime() override;
 
   void set_fault_recorder(std::shared_ptr<ActionFaultRecorder> recorder);
+  // Every required live observation input is present (ola31 check_inputs).
+  bool inputs_available() {return !obs_manager_ || obs_manager_->available();}
+  // Run the policy step with `run` instead of the exported graph (same input and
+  // output), e.g. Cyclo-BFM split at its latent. Set before the first update.
+  using InferenceRun =
+    std::function<std::vector<float>(std::unordered_map<std::string, std::vector<float>> &)>;
+  void set_inference(InferenceRun run) {inference_run_ = std::move(run);}
   void set_active_behavior(const std::string & state, const std::string & behavior) override;
 
   void reset() override;
@@ -177,6 +185,7 @@ private:
   std::vector<float> action_reference_;
 
   std::unique_ptr<OnnxInference> inference_;
+  InferenceRun inference_run_;
   std::unique_ptr<PolicyDiagnostics> diagnostics_;
   FaultExecutionContext diagnostic_context_;
   std::unique_ptr<PolicyObservation> obs_manager_;

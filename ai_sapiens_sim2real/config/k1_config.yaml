@@ -293,25 +293,20 @@ state_behaviors:
     policy_action_transition:      # only the gains blend in; the startup offset moves the target
       enabled: true
       duration: 0.02
-  teleop_cyclo_bfm:           # cyclo_bfm feature-cyclo-wbc human policy (hc preview export)
-    kind: wbc_teleop
-    model: bfm
-    asset: teleop/cyclo_bfm        # sim2real.yaml, human_skeleton.json, human_encoder/decoder.onnx
+  # Cyclo-BFM human policy on the ONNX policy runtime with ola31's
+  # CycloHumanObservation (feature-cyclo-wbc 57a6098): the relay sends
+  # CycloWbcPreviewCommand (ten 50 Hz poses, header stamp = newest capture), the
+  # window is aged from that capture, a tracking gap holds the last pose and three
+  # seconds without input return to Velocity. teleop_source adds the PICO session
+  # (entry gate, emergency stop / recalibration -> on_loss). IDLE (A+X) is the
+  # relay sending the training skeleton's stand.
+  # Asset: exported/policy.onnx (observations[2434] -> actions[23]) and
+  # params/sim2real.yaml (observations.cyclo_wbc_human topic /cyclo_wbc/preview_command).
+  teleop_cyclo_bfm:
+    kind: policy
+    asset: teleop/cyclo_bfm
     optional: true
-    reference_topic: /lerobot/k1/bfm_reference
-    reference_timeout: 0.3
     teleop_source: pico
-    ramp_seconds: 0.0
-    # Entry and IDLE <-> POSE with the live target + decaying offset, as for Any2Any.
-    startup: initial_offset
-    startup_seconds: 3.0
-    mode_transition: initial_offset
-    mode_transition_seconds: 2.0
-    enforce_slew_limits: false
-    enforce_effort_limit: false    # the export has no effort limits
-    policy_action_transition:
-      enabled: true
-      duration: 0.02
   # Latent state: the decoder runs on WbcLatentCommand tokens of its own checkpoint
   # (chunks of another checkpoint are dropped). Every SONIC state publishes its
   # per-step token on /ai_sapiens/wbc/latent (WbcLatent).

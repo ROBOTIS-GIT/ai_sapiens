@@ -78,7 +78,7 @@ WbcTeleopRuntime::WbcTeleopRuntime(
       behavior_.latent_topic, rclcpp::QoS(50));
     latent_msg_.state = behavior_.name;
     latent_msg_.checkpoint = checkpoint_;
-    latent_msg_.token.resize(wbc_teleop::kLatentValues);
+    latent_msg_.token.resize(model_->latent_size());
   }
 
   if (const char * trace = std::getenv("WBC_TELEOP_TRACE")) {
@@ -116,6 +116,7 @@ void WbcTeleopRuntime::reset()
   active_steps_ = 0;
   crossfade_steps_ = crossfade_total_ = 0;
   last_mode_ = ReferenceMode::None;
+  in_gap_ = false;
   has_requested_loss_state_ = false;
   consecutive_rejections_ = 0;
 }
@@ -253,7 +254,24 @@ WbcTeleopRuntime::ReferenceMode WbcTeleopRuntime::select_mode()
   teleop_was_pose_ = operator_pose;
   const double age = std::chrono::duration<double>(
     std::chrono::steady_clock::now() - reference_->received_at).count();
-  const bool fresh = reference_->count > pose_request_count_ && age <= behavior_.reference_timeout;
+  // Entering POSE needs a fresh reference; once in POSE, a gap up to
+  // reference_hold_seconds keeps POSE on the last window.
+  const double limit = last_mode_ == ReferenceMode::Pose ?
+    std::max(behavior_.reference_timeout, behavior_.reference_hold_seconds) :
+    behavior_.reference_timeout;
+  const bool fresh = reference_->count > pose_request_count_ && age <= limit;
+  if (operator_pose && fresh && last_mode_ == ReferenceMode::Pose) {
+    if (age > behavior_.reference_timeout && !in_gap_) {
+      in_gap_ = true;
+      gaps_held_.fetch_add(1, std::memory_order_relaxed);
+    } else if (age <= behavior_.reference_timeout) {
+      in_gap_ = false;
+    }
+    const float age_ms = static_cast<float>(age * 1000.0);
+    if (age_ms > max_reference_age_ms_.load(std::memory_order_relaxed)) {
+      max_reference_age_ms_.store(age_ms, std::memory_order_relaxed);
+    }
+  }
   return operator_pose && fresh ? ReferenceMode::Pose : ReferenceMode::Idle;
 }
 
@@ -398,13 +416,16 @@ void WbcTeleopRuntime::record_latent(ReferenceMode mode)
   if (!latent_publisher_) {
     return;
   }
+  if (!model_->latent_valid()) {
+    return;  // e.g. MorphMimic's IDLE runs the packed graph: no exposed token
+  }
   const float * token = model_->latent();
   const size_t k = latent_written_.load(std::memory_order_relaxed);
   auto & row = latent_rows_[k % kLatentRing];
   row.stamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
     std::chrono::system_clock::now().time_since_epoch()).count();
   row.mode = mode;
-  std::copy(token, token + wbc_teleop::kLatentValues, row.token.begin());
+  std::copy(token, token + model_->latent_size(), row.token.begin());
   latent_written_.store(k + 1, std::memory_order_release);
 }
 
@@ -422,7 +443,7 @@ void WbcTeleopRuntime::publish_latents()
     latent_msg_.header.stamp = rclcpp::Time(row.stamp_ns, RCL_SYSTEM_TIME);
     latent_msg_.sequence = static_cast<uint32_t>(latent_published_ + 1);
     latent_msg_.mode = wbc_teleop::reference_mode_name(row.mode);
-    std::copy(row.token.begin(), row.token.end(), latent_msg_.token.begin());
+    std::copy_n(row.token.begin(), latent_msg_.token.size(), latent_msg_.token.begin());
     latent_publisher_->publish(latent_msg_);
   }
 }
@@ -517,9 +538,11 @@ void WbcTeleopRuntime::flush_diagnostics()
     last_timing_log_ = now;
     policy_steps_since_log_ = 0;
     RCLCPP_INFO(log,
-      "[WbcTeleopRuntime] %s policy step %.2f ms (max %.2f ms), synchronous in the RT loop",
+      "[WbcTeleopRuntime] %s policy step %.2f ms (max %.2f ms), synchronous in the RT loop; "
+      "POSE reference age max %.0f ms, gaps held %d",
       behavior_.name.c_str(), static_cast<double>(last_inference_ms_.load()),
-      static_cast<double>(max_inference_ms_.load()));
+      static_cast<double>(max_inference_ms_.load()),
+      static_cast<double>(max_reference_age_ms_.exchange(0.0f)), gaps_held_.exchange(0));
   }
 }
 

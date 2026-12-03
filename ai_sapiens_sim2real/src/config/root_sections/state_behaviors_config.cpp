@@ -154,6 +154,7 @@ StateBehavior StateBehaviorsConfig::read_behavior_payload(
   }
 
   behavior.policy_name = name;
+  behavior.operator_gated = !behavior.wbc_teleop && !yaml_node_is_missing(node["teleop_source"]);
   if (behavior.wbc_teleop) {
     // Models, topics and shaping are resolved by RootConfig::wbc_teleop_behaviors().
     return behavior;

@@ -22,7 +22,6 @@
 
 #include "ai_sapiens_sim2real/config/wbc_teleop_behavior.hpp"
 #include "ai_sapiens_sim2real/policy/onnx_inference.hpp"
-#include "ai_sapiens_sim2real/policy/wbc_teleop/bfm_core.hpp"
 #include "ai_sapiens_sim2real/policy/wbc_teleop/morph_core.hpp"
 #include "ai_sapiens_sim2real/policy/wbc_teleop/sonic_core.hpp"
 #include "ai_sapiens_sim2real/policy/wbc_teleop/wbc_teleop_model.hpp"
@@ -165,6 +164,7 @@ public:
       throw std::runtime_error(contract_.model_path.string() + ": expected 29 actions");
     }
     obs_[input_name_].resize(kMorphPackedInput);
+    load_split(behavior.model_dir);
     // Warm-up on the nominal stand, off the RT thread.
     RobotState stand;
     for (size_t i = 0; i < kTeleopJoints; ++i) {
@@ -185,6 +185,15 @@ public:
 
   void reset() override {core_.reset();}
 
+  void set_reference_age(double seconds) override
+  {
+    // As Cyclo-BFM: one 20 ms frame per 20 ms of capture age (rounded), at most nine;
+    // the window ends at the newest frame, so a late one is shifted onto it.
+    held_ = seconds > 0.0 ? std::min<size_t>(
+      static_cast<size_t>(std::floor((seconds * 1000.0 + 10.0) / 20.0)), kMorphHistoryFrames - 1) :
+      0U;
+  }
+
   void step(
     const RobotState & robot, ReferenceMode mode, const float * reference, double ramp,
     JointArray & target) override
@@ -192,127 +201,121 @@ public:
     if (mode == ReferenceMode::Latent) {
       throw std::runtime_error("MorphMimic has no exposed latent (LATENT needs a SONIC model)");
     }
+    if (mode == ReferenceMode::Pose && reference != nullptr && held_ > 0) {
+      for (size_t f = 0; f < kMorphHistoryFrames; ++f) {
+        const size_t src = std::min(f + held_, kMorphHistoryFrames - 1);
+        std::copy_n(reference + src * kMorphHumanFrame, kMorphHumanFrame,
+          aged_.begin() + f * kMorphHumanFrame);
+      }
+      reference = aged_.data();
+    }
     core_.build_input(robot, mode, reference, obs_.at(input_name_).data());
-    const auto raw = session_->run(obs_);
+    std::vector<float> raw;
+    latent_valid_ = false;
+    if (mode == ReferenceMode::Pose && encoder_) {
+      raw = run_split(obs_.at(input_name_).data());
+    } else {
+      raw = session_->run(obs_);
+    }
     if (raw.size() != kMorphActions) {
       throw std::runtime_error("MorphMimic policy returned a wrong action size");
     }
     core_.decode(raw.data(), ramp, target.data());
   }
 
+  const float * latent() const override {return encoder_ ? token_.data() : nullptr;}
+  size_t latent_size() const override {return kMorphLatent;}
+  bool latent_valid() const override {return latent_valid_;}
+  std::string checkpoint() const override {return checkpoint_;}
+
 private:
+  static constexpr size_t kMorphLatent = 32;
+
+  // The Human branch split at its tanh (human_encoder.onnx: packed -> tanh_1[32];
+  // k1_decoder.onnx: tanh_1, obs_history[930] -> action_human[29]), next to the frozen
+  // release. POSE runs it (about 40 % less than the packed graph, which also runs the
+  // Motion branch) and exposes the token; IDLE keeps the packed graph. Checked against
+  // the packed graph at load.
+  void load_split(const std::filesystem::path & dir)
+  {
+    const auto enc = dir / "human_encoder.onnx", dec = dir / "k1_decoder.onnx";
+    if (!std::filesystem::exists(enc) || !std::filesystem::exists(dec)) {
+      return;
+    }
+    encoder_ = std::make_unique<OnnxInference>(enc.string());
+    decoder_ = std::make_unique<OnnxInference>(dec.string());
+    enc_input_ = single_input(*encoder_, kMorphPackedInput, enc.string());
+    const auto names = decoder_->get_input_names();
+    const auto sizes = decoder_->get_input_sizes();
+    for (size_t i = 0; i < names.size(); ++i) {
+      if (sizes[i] == static_cast<int64_t>(kMorphLatent)) {
+        latent_input_ = names[i];
+      } else if (sizes[i] == static_cast<int64_t>(kMorphHistory)) {
+        history_input_ = names[i];
+      }
+    }
+    if (latent_input_.empty() || history_input_.empty() ||
+      encoder_->get_output_size() != static_cast<int64_t>(kMorphLatent) ||
+      decoder_->get_output_size() != static_cast<int64_t>(kMorphActions))
+    {
+      throw std::runtime_error(dir.string() + ": split graphs must be packed -> 32 and "
+              "(32, 930) -> 29");
+    }
+    enc_obs_[enc_input_].resize(kMorphPackedInput);
+    dec_obs_[latent_input_].resize(kMorphLatent);
+    dec_obs_[history_input_].resize(kMorphHistory);
+    checkpoint_ = contract_.model_sha256.substr(0, 16) + "@epoch" +
+      std::to_string(contract_.epoch);
+    // Parity with the frozen packed graph on a POSE step of the stand.
+    RobotState stand;
+    for (size_t i = 0; i < kTeleopJoints; ++i) {
+      stand.q[i] = static_cast<float>(contract_.nominal[i]);
+    }
+    std::vector<float> window(kMorphWindow);
+    for (size_t f = 0; f < kMorphHistoryFrames; ++f) {
+      std::transform(contract_.stand.begin(), contract_.stand.end(),
+        window.begin() + f * kMorphHumanFrame, [](double v) {return static_cast<float>(v);});
+    }
+    core_.reset();
+    core_.build_input(stand, ReferenceMode::Pose, window.data(), obs_.at(input_name_).data());
+    const auto packed = session_->run(obs_);
+    const auto split = run_split(obs_.at(input_name_).data());
+    for (size_t j = 0; j < kMorphActions; ++j) {
+      if (!(std::abs(packed[j] - split[j]) <= 1e-4f)) {
+        throw std::runtime_error(dir.string() + ": split graphs differ from human_packed.onnx");
+      }
+    }
+    core_.reset();
+    latent_valid_ = false;
+  }
+
+  std::vector<float> run_split(const float * packed)
+  {
+    std::copy_n(packed, kMorphPackedInput, enc_obs_.at(enc_input_).begin());
+    const auto z = encoder_->run(enc_obs_);
+    if (z.size() != kMorphLatent) {
+      throw std::runtime_error("MorphMimic encoder returned a wrong latent size");
+    }
+    std::copy(z.begin(), z.end(), token_.begin());
+    std::copy(z.begin(), z.end(), dec_obs_.at(latent_input_).begin());
+    std::copy_n(packed, kMorphHistory, dec_obs_.at(history_input_).begin());
+    latent_valid_ = true;
+    return decoder_->run(dec_obs_);
+  }
+
+  std::unique_ptr<OnnxInference> encoder_, decoder_;
+  std::string enc_input_, latent_input_, history_input_, checkpoint_;
+  std::unordered_map<std::string, std::vector<float>> enc_obs_, dec_obs_;
+  std::array<float, wbc_teleop::kLatentValues> token_{};
+  bool latent_valid_{false};
+  size_t held_{0};
+  std::array<float, kMorphWindow> aged_{};
   MorphContract contract_;
   MorphCore core_;
   std::string description_;
   std::unique_ptr<OnnxInference> session_;
   std::string input_name_;
   std::unordered_map<std::string, std::vector<float>> obs_;
-};
-
-/**
- * Cyclo-BFM human policy, the export split in two: human encoder (observations ->
- * z[32]) and decoder (z, proprio history -> 23 normalized actions).
- *   IDLE: the skeleton's stand pose as the window. POSE: the operator's window
- *   (relay bfm_reference), aged by its arrival; heading aligned per epoch.
- */
-class BfmModel : public WbcTeleopModel
-{
-public:
-  explicit BfmModel(const WbcTeleopBehavior & behavior)
-  : contract_(load_bfm_contract(behavior.model_dir)), core_(contract_)
-  {
-    description_ = "cyclo-bfm (" + behavior.model_dir.string() + ")";
-    encoder_ = std::make_unique<OnnxInference>(contract_.encoder_path.string());
-    decoder_ = std::make_unique<OnnxInference>(contract_.decoder_path.string());
-    encoder_input_ = single_input(*encoder_, kBfmInput, contract_.encoder_path.string());
-    if (encoder_->get_output_size() != static_cast<int64_t>(kBfmLatent)) {
-      throw std::runtime_error(contract_.encoder_path.string() + ": expected a 32-value latent");
-    }
-    const auto & names = decoder_->get_input_names();
-    const auto & sizes = decoder_->get_input_sizes();
-    for (size_t i = 0; i < names.size(); ++i) {
-      if (sizes[i] == static_cast<int64_t>(kBfmLatent)) {
-        latent_input_ = names[i];
-      } else if (sizes[i] == static_cast<int64_t>(kBfmHistory)) {
-        history_input_ = names[i];
-      }
-    }
-    if (names.size() != 2 || latent_input_.empty() || history_input_.empty() ||
-      decoder_->get_output_size() != static_cast<int64_t>(kTeleopJoints))
-    {
-      throw std::runtime_error(contract_.decoder_path.string() +
-              ": expected inputs z[32] and proprio_history[10, 75], 23 actions");
-    }
-    encoder_obs_[encoder_input_].resize(kBfmInput);
-    decoder_obs_[latent_input_].resize(kBfmLatent);
-    decoder_obs_[history_input_].resize(kBfmHistory);
-    // Warm-up on the nominal stand, off the RT thread.
-    RobotState stand;
-    for (size_t i = 0; i < kTeleopJoints; ++i) {
-      stand.q[i] = static_cast<float>(contract_.nominal[i]);
-    }
-    JointArray target{};
-    for (int i = 0; i < 3; ++i) {
-      step(stand, ReferenceMode::Idle, nullptr, 1.0, target);
-    }
-    core_.reset();
-  }
-
-  const JointContract & joints() const override {return contract_.joints;}
-  size_t reference_values() const override {return reference_values_for_model("bfm");}
-  std::string description() const override {return description_;}
-  ModeTransition mode_transition() const override {return ModeTransition::InitialOffset;}
-
-  void reset() override
-  {
-    core_.reset();
-    last_mode_ = ReferenceMode::None;
-  }
-  void set_reference_age(double seconds) override
-  {
-    // One 20 ms frame per 20 ms of age (rounded), at most nine: the window ends at the
-    // newest capture the relay saw, so a late reference is shifted onto its last frame.
-    held_ = seconds > 0.0 ? static_cast<size_t>(std::floor((seconds * 1000.0 + 10.0) / 20.0)) : 0U;
-  }
-
-  void step(
-    const RobotState & robot, ReferenceMode mode, const float * reference, double ramp,
-    JointArray & target) override
-  {
-    if (mode == ReferenceMode::Latent) {
-      throw std::runtime_error(
-            "Cyclo-BFM takes no external latent yet (LATENT needs a SONIC model)");
-    }
-    if (mode != last_mode_) {
-      core_.new_epoch();
-      last_mode_ = mode;
-    }
-    const bool pose = mode == ReferenceMode::Pose;
-    core_.build_input(robot, pose ? reference : nullptr, pose ? held_ : 0U,
-      encoder_obs_.at(encoder_input_).data());
-    const auto z = encoder_->run(encoder_obs_);
-    if (z.size() != kBfmLatent) {
-      throw std::runtime_error("Cyclo-BFM encoder returned a wrong latent size");
-    }
-    std::copy(z.begin(), z.end(), decoder_obs_.at(latent_input_).begin());
-    std::copy(core_.history(), core_.history() + kBfmHistory,
-      decoder_obs_.at(history_input_).begin());
-    const auto raw = decoder_->run(decoder_obs_);
-    if (raw.size() != kTeleopJoints) {
-      throw std::runtime_error("Cyclo-BFM decoder returned a wrong action size");
-    }
-    core_.decode(raw.data(), ramp, target.data());
-  }
-
-private:
-  BfmContract contract_;
-  BfmCore core_;
-  std::string description_;
-  std::unique_ptr<OnnxInference> encoder_, decoder_;
-  std::string encoder_input_, latent_input_, history_input_;
-  std::unordered_map<std::string, std::vector<float>> encoder_obs_, decoder_obs_;
-  ReferenceMode last_mode_{ReferenceMode::None};
-  size_t held_{0};
 };
 
 }  // namespace
@@ -336,10 +339,7 @@ size_t reference_values_for_model(const std::string & model)
   if (model == "morph") {
     return kMorphWindow;  // human_reference
   }
-  if (model == "bfm") {
-    return kBfmWindow;  // bfm_reference
-  }
-  throw std::runtime_error("unsupported wbc_teleop model '" + model + "' (sonic, morph, bfm)");
+  throw std::runtime_error("unsupported wbc_teleop model '" + model + "' (sonic, morph)");
 }
 
 std::unique_ptr<WbcTeleopModel> make_wbc_teleop_model(const WbcTeleopBehavior & behavior)
@@ -349,9 +349,6 @@ std::unique_ptr<WbcTeleopModel> make_wbc_teleop_model(const WbcTeleopBehavior & 
   }
   if (behavior.model == "morph") {
     return std::make_unique<MorphModel>(behavior);
-  }
-  if (behavior.model == "bfm") {
-    return std::make_unique<BfmModel>(behavior);
   }
   throw std::runtime_error("state_behaviors." + behavior.name + ": unsupported model '" +
           behavior.model + "'");

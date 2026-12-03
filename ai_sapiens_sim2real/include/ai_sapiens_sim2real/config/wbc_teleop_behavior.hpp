@@ -31,7 +31,6 @@ struct WbcTeleopBehavior
 {
   std::string name;
   std::string model{"sonic"};          // "sonic": GR00T SONIC (Any2Any); "morph": MorphMimic;
-                                       // "bfm": Cyclo-BFM human policy
   std::filesystem::path model_dir;     // the model's WBC deployment folder
   // optional: true lets sim2real start without the model asset; the state is
   // then unavailable and its selection is rejected.
@@ -78,6 +77,12 @@ struct WbcTeleopBehavior
   // so the robot settles before it follows the operator. Default (negative): the
   // entry's own length (startup_seconds for initial_offset, else the transition).
   double pose_entry_hold_seconds{-1.0};
+  // In POSE, a reference gap up to this long keeps POSE on the last window (aged
+  // onto its newest frame) instead of falling back to the stand; IDLE <-> POSE
+  // otherwise follows the operator. Entering POSE still needs a reference younger
+  // than reference_timeout. Short PICO / relay gaps (0.3-0.7 s, 2026-12-02 robot)
+  // restarted the stand crossfade at every gap.
+  double reference_hold_seconds{1.0};
   // Entry from a moving robot is rejected (teleop_robot_moving): the fastest joint
   // (rad/s), the base angular speed (rad/s) and the largest normalized operator velocity
   // command must all be at most these. Reselecting the state retries. In simulation a
