@@ -1,0 +1,104 @@
+// Copyright 2026 ROBOTIS CO., LTD.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef AI_SAPIENS_SIM2REAL__POLICY__OPERATOR_SESSION_RUNTIME_HPP_
+#define AI_SAPIENS_SIM2REAL__POLICY__OPERATOR_SESSION_RUNTIME_HPP_
+
+#include <array>
+#include <atomic>
+#include <filesystem>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include <rclcpp/rclcpp.hpp>
+
+#include "ai_sapiens_sim2real/interfaces/policy_runtime_base.hpp"
+#include "ai_sapiens_interfaces/msg/wbc_latent.hpp"
+#include "ai_sapiens_sim2real/policy/cyclo_wbc/split_inference.hpp"
+#include "ai_sapiens_sim2real/policy/policy_runtime.hpp"
+#include "ai_sapiens_sim2real/policy/teleop_source_input.hpp"
+#include "ai_sapiens_sim2real/shared_control_data.hpp"
+
+namespace ai_sapiens_sim2real
+{
+
+/**
+ * @brief An ONNX policy driven by an operator device (teleop_source), e.g. Cyclo-BFM.
+ *
+ * Wraps a PolicyRuntime with the operator session rules of the WBC teleop states:
+ * the device status must stay fresh, calibrated and on the calibration of the
+ * entry (A+B+X+Y emergency stop or recalibration ends the state), and the policy's
+ * live input must stay available (CycloHumanObservation: three seconds). Either
+ * loss requests on_loss (Velocity) once and holds the last target meanwhile.
+ */
+class OperatorSessionRuntime final : public PolicyRuntimeBase
+{
+public:
+  OperatorSessionRuntime(
+    rclcpp::Node::SharedPtr node, std::string name, std::string on_loss,
+    const TeleopSourceInput * source, SharedControlData * data,
+    PolicyRuntime * inner);
+
+  // Run the policy split at its latent (Cyclo-BFM) and publish each step's z32 on
+  // `topic` as WbcLatent: the RT step copies 32 values, the 20 ms timer publishes.
+  void enable_latent(std::unique_ptr<CycloSplitInference> split, const std::string & topic);
+
+  void reset() override {inner_->reset();}
+  void enter() override;
+  PolicyUpdateResult update(const rclcpp::Duration & period) override;
+  void flush_diagnostics() override;
+  void set_active_behavior(const std::string & state, const std::string & behavior) override
+  {
+    inner_->set_active_behavior(state, behavior);
+  }
+  const JointCommand & target_command() const override {return inner_->target_command();}
+  const std::vector<size_t> & controlled_joints() const override
+  {
+    return inner_->controlled_joints();
+  }
+
+private:
+  const char * session_loss() const;
+
+  rclcpp::Node::SharedPtr node_;
+  std::string name_;
+  std::string on_loss_;
+  const TeleopSourceInput * source_;
+  ModeRequests * requests_;
+  PolicyRuntime * inner_;
+  uint32_t entry_calibration_id_{0};
+  bool requested_{false};
+  std::atomic<const char *> pending_loss_{nullptr};
+
+  struct LatentRow
+  {
+    int64_t stamp_ns{0};
+    bool pose{false};
+    std::array<float, CycloSplitInference::kLatent> token{};
+  };
+  static constexpr size_t kRing = 128;
+  std::unique_ptr<CycloSplitInference> split_;
+  rclcpp::Publisher<ai_sapiens_interfaces::msg::WbcLatent>::SharedPtr latent_publisher_;
+  ai_sapiens_interfaces::msg::WbcLatent latent_msg_;
+  std::array<LatentRow, kRing> rows_{};
+  std::atomic<size_t> written_{0};
+  size_t published_{0};
+};
+
+}  // namespace ai_sapiens_sim2real
+
+#endif  // AI_SAPIENS_SIM2REAL__POLICY__OPERATOR_SESSION_RUNTIME_HPP_

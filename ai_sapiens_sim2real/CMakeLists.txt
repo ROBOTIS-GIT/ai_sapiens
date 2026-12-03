@@ -86,7 +86,9 @@ add_library(sim2real_core STATIC
   src/policy/diagnostics/action_fault_recorder.cpp
   src/policy/diagnostics/policy_diagnostics.cpp
   src/policy/diagnostics/policy_fault_capture.cpp
-  src/policy/wbc_teleop/bfm_core.cpp
+  src/policy/cyclo_wbc/human_observation.cpp
+  src/policy/cyclo_wbc/split_inference.cpp
+  src/policy/operator_session_runtime.cpp
   src/policy/wbc_teleop/morph_core.cpp
   src/policy/wbc_teleop/sonic_core.cpp
   src/policy/wbc_teleop/wbc_teleop_models.cpp
@@ -410,6 +412,11 @@ if(BUILD_TESTING)
   target_link_libraries(test_wbc_teleop sim2real_core)
   target_compile_definitions(test_wbc_teleop PRIVATE
     WBC_TELEOP_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/data/wbc_teleop")
+
+  # Cyclo-BFM human observation (ola31 feature-cyclo-wbc 57a6098, unmodified test).
+  ament_add_gtest(test_cyclo_wbc test/test_cyclo_wbc.cpp
+    test/ros_test_main.cpp SKIP_LINKING_MAIN_LIBRARIES)
+  target_link_libraries(test_cyclo_wbc sim2real_core)
 
   # AxisRange: zero-preserving normalize/scale/clamp helpers (header-only).
   ament_add_gtest(test_axis_range test/test_axis_range.cpp)

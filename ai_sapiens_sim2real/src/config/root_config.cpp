@@ -412,10 +412,10 @@ WbcTeleopBehavior RootConfig::read_wbc_teleop_behavior(
   if (behavior_node["model"]) {
     behavior.model = behavior_node["model"].as<std::string>();
   }
-  if (behavior.model != "sonic" && behavior.model != "morph" && behavior.model != "bfm") {
+  if (behavior.model != "sonic" && behavior.model != "morph") {
     throw std::runtime_error(
       path +
-        ".model must be sonic (GR00T SONIC encoder/decoder), morph (MorphMimic) or bfm (Cyclo-BFM)");
+        ".model must be sonic (GR00T SONIC encoder/decoder), or morph (MorphMimic)");
   }
   // Same asset roots as the ONNX policies; the folder is the model as its WBC
   // deploys it: a SONIC export (training_contract.json +
@@ -499,7 +499,8 @@ WbcTeleopBehavior RootConfig::read_wbc_teleop_behavior(
   for (auto [key, value] : {
       std::pair<const char *, double *>{"entry_max_joint_speed", &behavior.entry_max_joint_speed},
       {"entry_max_angular_speed", &behavior.entry_max_angular_speed},
-      {"entry_max_command", &behavior.entry_max_command}})
+      {"entry_max_command", &behavior.entry_max_command},
+      {"reference_hold_seconds", &behavior.reference_hold_seconds}})
   {
     *value = read_optional_positive(behavior_node, key, *value, path);
   }
@@ -526,8 +527,29 @@ RootConfig::PolicyBehavior RootConfig::read_policy_behavior(
   behavior.action_transition = resolve_action_transition_config(
     behavior_node["policy_action_transition"], policy_action_transition_,
     "state_behaviors." + name + ".policy_action_transition");
-  behavior.policy_path = behavior_policy_path(behavior_node, name);
-  behavior.sim2real_config_path = behavior_sim2real_config_path(behavior_node, name);
+  const std::string path = "state_behaviors." + name;
+  behavior.teleop_source = read_teleop_source_name(behavior_node, path, false);
+  if (!behavior.teleop_source.empty()) {
+    behavior.on_loss = read_on_loss_state(behavior_node, path);
+    for (auto [key, value] : {
+        std::pair<const char *, double *>{"entry_max_joint_speed", &behavior.entry_max_joint_speed},
+        {"entry_max_angular_speed", &behavior.entry_max_angular_speed},
+        {"entry_max_command", &behavior.entry_max_command}})
+    {
+      *value = read_optional_positive(behavior_node, key, *value, path);
+    }
+  }
+  behavior.optional = behavior_node["optional"] && behavior_node["optional"].as<bool>();
+  try {
+    behavior.policy_path = behavior_policy_path(behavior_node, name);
+    behavior.sim2real_config_path = behavior_sim2real_config_path(behavior_node, name);
+  } catch (const std::runtime_error &) {
+    if (!behavior.optional) {
+      throw;
+    }
+    behavior.available = false;  // installed per robot, outside the repository
+    return behavior;
+  }
 
   if (is_mimic_behavior(behavior_node)) {
     behavior.mimic = build_mimic_behavior(name, behavior_node);

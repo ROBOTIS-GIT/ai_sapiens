@@ -263,6 +263,9 @@ std::optional<AxisRanges> read_velocity_command_ranges(
   const YAML::Node & sim2real_config)
 {
   const auto commands = sim2real_config["commands"];
+  if (yaml_node_is_missing(commands)) {  // ola31 feature-cyclo-wbc: commands is optional
+    return std::nullopt;
+  }
   const auto base_velocity = commands["base_velocity"];
   const bool has_velocity_ranges = base_velocity && base_velocity["ranges"];
   if (!has_velocity_ranges) {

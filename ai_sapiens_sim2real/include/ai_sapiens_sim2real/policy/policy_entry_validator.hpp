@@ -128,7 +128,7 @@ public:
     // A teleoperation policy starts from the measured posture (entry transition,
     // action ramp); there is no reference motion whose tilt must match. Only
     // loaded policies are gated, so a missing gate means a missing model.
-    if (behavior.wbc_teleop) {
+    if (behavior.wbc_teleop || behavior.operator_gated) {
       if (teleop_gates.count(behavior.policy_name) == 0U) {
         return {EntryRejection::TeleopModelUnavailable};
       }

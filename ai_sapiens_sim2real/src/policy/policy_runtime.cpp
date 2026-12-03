@@ -334,7 +334,7 @@ void PolicyRuntime::compute_observation()
 std::vector<float> PolicyRuntime::run_policy_inference()
 {
   diagnostics_->capture_input(obs_buffer_);
-  auto output = inference_->run(obs_buffer_);
+  auto output = inference_run_ ? inference_run_(obs_buffer_) : inference_->run(obs_buffer_);
   diagnostics_->capture_output(output);
   return output;
 }

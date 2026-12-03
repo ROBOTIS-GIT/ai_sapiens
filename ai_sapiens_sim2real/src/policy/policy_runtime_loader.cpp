@@ -22,6 +22,8 @@
 
 #include "ai_sapiens_sim2real/policy/mimic/mimic_policy_runtime.hpp"
 #include "ai_sapiens_sim2real/policy/blinkmimic/blinkmimic_policy_runtime.hpp"
+#include "ai_sapiens_sim2real/policy/cyclo_wbc/human_observation.hpp"
+#include "ai_sapiens_sim2real/policy/operator_session_runtime.hpp"
 #include "ai_sapiens_sim2real/policy/wbc_teleop/wbc_teleop_runtime.hpp"
 #include "ai_sapiens_sim2real/policy/supermimic/supermimic_policy_runtime.hpp"
 
@@ -87,7 +89,16 @@ private:
 LoadedPolicyRuntimes PolicyRuntimeLoader::load(
   SharedControlData * shared_data, const RootConfig & root_config)
 {
-  const auto behaviors = root_config.policy_behaviors();
+  auto behaviors = root_config.policy_behaviors();
+  for (auto it = behaviors.begin(); it != behaviors.end(); ) {
+    if (it->available) {
+      ++it;
+      continue;
+    }
+    RCLCPP_WARN(node_->get_logger(),
+      "[PolicyController] %s disabled: model asset not installed (optional)", it->name.c_str());
+    it = behaviors.erase(it);
+  }
   const auto configs = preflight_policy_configs(behaviors);
   RCLCPP_INFO(node_->get_logger(), "[PolicyController] preflighted %zu policy configuration(s)",
     behaviors.size());
@@ -111,6 +122,36 @@ LoadedPolicyRuntimes::Entry PolicyRuntimeLoader::load_runtime(
   SharedControlData * data, const RootConfig::PolicyBehavior & behavior,
   const Sim2RealConfig & config, RuntimeCache & cache)
 {
+  if (config.observations()["cyclo_wbc_human"]) {
+    if (behavior.mimic) {throw std::runtime_error("Cyclo WBC human encoder requires kind: policy");}
+    const auto & joints = data->joint_map.controller_joint_names;
+    auto observations = std::make_unique<CycloHumanObservation>(node_, config, joints, data);
+    auto * policy = add_runtime(data, std::make_unique<PolicyRuntime>(
+          node_, behavior.name, behavior.policy_path.string(), config, joints, data,
+          nullptr, std::move(observations)));
+    if (behavior.teleop_source.empty()) {
+      return {policy, behavior.action_transition, {}};
+    }
+    auto session = std::make_unique<OperatorSessionRuntime>(
+      node_, behavior.name, behavior.on_loss, &data->teleop_sources.at(behavior.teleop_source),
+      data, policy);
+    // Cyclo-BFM's export split at its latent next to it (human_encoder.onnx,
+    // decoder.onnx): the RT step runs the split (as MorphMimic 204) and the z32
+    // goes out on /ai_sapiens/wbc/latent.
+    const auto dir = behavior.policy_path.parent_path().parent_path();
+    if (std::filesystem::exists(dir / "human_encoder.onnx") &&
+      std::filesystem::exists(dir / "decoder.onnx"))
+    {
+      session->enable_latent(
+        std::make_unique<CycloSplitInference>(
+          dir / "human_encoder.onnx", dir / "decoder.onnx", behavior.policy_path),
+        "/ai_sapiens/wbc/latent");
+    }
+    auto * raw = session.get();
+    loaded_.instances.push_back(std::move(session));
+    return {raw, behavior.action_transition, {}};
+  }
+
   if (config.observations()["blinkmimic"]) {
     return load_blinkmimic(data, behavior, config, cache);
   }

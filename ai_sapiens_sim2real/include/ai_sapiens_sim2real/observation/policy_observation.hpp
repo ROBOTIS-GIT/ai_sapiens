@@ -34,6 +34,8 @@ public:
   virtual std::vector<float> compute() = 0;
   virtual void reject_latest() = 0;
   virtual std::vector<ObservationSlice> layout() const = 0;
+  // False while a required live input (e.g. an operator stream) is missing.
+  virtual bool available() {return true;}
   virtual size_t get_observation_size() const = 0;
   virtual std::string input_name() const {return {};}
 };

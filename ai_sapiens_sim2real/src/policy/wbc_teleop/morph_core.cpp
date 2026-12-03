@@ -193,6 +193,8 @@ private:
   uint64_t bits_{0};
 };
 
+}  // namespace
+
 std::string file_sha256(const std::filesystem::path & path)
 {
   std::ifstream in(path, std::ios::binary);
@@ -208,6 +210,9 @@ std::string file_sha256(const std::filesystem::path & path)
   }
   return sha.hex();
 }
+
+namespace
+{
 
 // model_constants.h as prepare.py writes it: one `inline constexpr` array per line.
 struct Constants
@@ -326,6 +331,7 @@ MorphContract load_morph_contract(const std::filesystem::path & model_dir)
   const YAML::Node doc = YAML::LoadFile((model_dir / "k1.json").string());
   const auto r = doc["robot"];
   MorphContract c;
+  c.model_sha256 = manifest["files"]["human_packed.onnx"].as<std::string>("");
   const auto names = r["native_joint_names"];
   if (!names || !names.IsSequence() || names.size() != kTeleopJoints) {
     throw std::runtime_error("k1.json: native_joint_names must list 23 joints");

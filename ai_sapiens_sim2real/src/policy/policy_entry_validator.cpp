@@ -25,8 +25,15 @@ namespace ai_sapiens_sim2real
 PolicyEntryValidator PolicyEntryValidator::from_config(const RootConfig & config)
 {
   References references;
+  MotionLimits motion_limits;
   for (const auto & behavior : config.policy_behaviors()) {
-    if (!behavior.mimic) {
+    if (!behavior.teleop_source.empty()) {
+      motion_limits.emplace(behavior.name, EntryMotionLimits{
+          static_cast<float>(behavior.entry_max_joint_speed),
+          static_cast<float>(behavior.entry_max_angular_speed),
+          static_cast<float>(behavior.entry_max_command)});
+    }
+    if (!behavior.mimic || !behavior.available) {
       continue;
     }
     const auto & mimic = *behavior.mimic;
@@ -34,7 +41,6 @@ PolicyEntryValidator PolicyEntryValidator::from_config(const RootConfig & config
     motion->seek(mimic.time_start);
     references.emplace(behavior.name, motion->root_quaternion());
   }
-  MotionLimits motion_limits;
   for (const auto & behavior : config.wbc_teleop_behaviors()) {
     motion_limits.emplace(behavior.name, EntryMotionLimits{
         static_cast<float>(behavior.entry_max_joint_speed),
