@@ -27,6 +27,11 @@ struct TeleopSourceConfig
   std::string name;
   std::string status_topic;
   double status_timeout{0.3};
+  // true: the operator's POSE is the switch into teleoperation. The RC only selects
+  // the model; the robot stays in the previous state until POSE and returns to
+  // on_loss when the operator leaves POSE. false: the states keep their own stand
+  // while the operator is in IDLE.
+  bool pose_switch{false};
 };
 
 }  // namespace ai_sapiens_sim2real

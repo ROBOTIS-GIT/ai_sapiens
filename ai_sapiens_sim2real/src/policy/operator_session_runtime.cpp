@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <exception>
 #include <string>
 #include <utility>
 
@@ -25,10 +26,12 @@ namespace ai_sapiens_sim2real
 
 OperatorSessionRuntime::OperatorSessionRuntime(
   rclcpp::Node::SharedPtr node, std::string name, std::string on_loss,
-  const TeleopSourceInput * source, SharedControlData * data, PolicyRuntime * inner,
+  const TeleopSourceInput * source, SharedControlData * data, PolicyRuntimeBase * inner,
+  std::function<bool()> inputs_available, std::vector<PositionLimit> position_limits,
   double startup_seconds, double mode_transition_seconds)
 : node_(std::move(node)), name_(std::move(name)), on_loss_(std::move(on_loss)),
   source_(source), requests_(&data->requests), inner_(inner),
+  inputs_available_(std::move(inputs_available)), position_limits_(std::move(position_limits)),
   startup_steps_(static_cast<size_t>(std::round(startup_seconds / 0.02))),
   transition_steps_(static_cast<size_t>(std::round(mode_transition_seconds / 0.02))),
   data_(data)
@@ -51,8 +54,6 @@ void OperatorSessionRuntime::enable_latent(
   std::unique_ptr<CycloSplitInference> split, const std::string & topic)
 {
   split_ = std::move(split);
-  auto * raw = split_.get();
-  inner_->set_inference([raw](auto & obs) {return raw->run(obs);});
   latent_publisher_ = node_->create_publisher<ai_sapiens_interfaces::msg::WbcLatent>(
     topic, rclcpp::QoS(50));
   latent_msg_.state = name_;
@@ -86,7 +87,10 @@ const char * OperatorSessionRuntime::session_loss() const
   if (source_->calibration_id != entry_calibration_id_) {
     return "teleop_source_recalibrated";
   }
-  if (!inner_->inputs_available()) {
+  if (source_->pose_switch && source_->mode == TeleopSourceMode::Idle) {
+    return "operator_idle";
+  }
+  if (inputs_available_ && !inputs_available_()) {
     return "policy_input_unavailable";
   }
   return nullptr;
@@ -98,12 +102,16 @@ PolicyUpdateResult OperatorSessionRuntime::update(const rclcpp::Duration & perio
     return PolicyUpdateResult::TargetUnavailable;
   }
   if (const char * loss = session_loss()) {
-    requests_->state_name = on_loss_;
-    requested_ = true;
-    pending_loss_.store(loss, std::memory_order_release);
-    return PolicyUpdateResult::TargetUnavailable;
+    return request_loss(loss);
   }
-  const auto result = inner_->update(period);
+  PolicyUpdateResult result;
+  try {
+    result = inner_->update(period);
+  } catch (const std::exception &) {
+    // E.g. the live input expired between the check above and the policy step:
+    // the same loss, never an abort of the RT loop.
+    return request_loss("policy_fault");
+  }
   if (result == PolicyUpdateResult::TargetReady) {
     const bool pose = source_->mode == TeleopSourceMode::Pose;
     if (first_target_) {
@@ -121,6 +129,11 @@ PolicyUpdateResult OperatorSessionRuntime::update(const rclcpp::Duration & perio
         static_cast<float>(offset_total_);
       for (size_t i = 0; i < offset_.size(); ++i) {
         target_.position[i] += (1.0f - alpha) * offset_[i];
+        // The inner runtime checked its target before the offset: stay in its limits.
+        if (i < position_limits_.size() && position_limits_[i]) {
+          target_.position[i] = std::clamp(
+            target_.position[i], position_limits_[i]->first, position_limits_[i]->second);
+        }
       }
     }
   }
@@ -134,6 +147,14 @@ PolicyUpdateResult OperatorSessionRuntime::update(const rclcpp::Duration & perio
     written_.store(k + 1, std::memory_order_release);
   }
   return result;
+}
+
+PolicyUpdateResult OperatorSessionRuntime::request_loss(const char * reason)
+{
+  requests_->state_name = on_loss_;
+  requested_ = true;
+  pending_loss_.store(reason, std::memory_order_release);
+  return PolicyUpdateResult::TargetUnavailable;
 }
 
 void OperatorSessionRuntime::flush_diagnostics()

@@ -247,6 +247,9 @@ TEST(RejectedRequestGate, BlocksUntilExplicitlyRearmed)
   EXPECT_TRUE(gate.blocked());
   gate.observe(true, kVelocityInputCode);
   EXPECT_FALSE(gate.blocked());
+  gate.reject(kMimicInputCode);
+  gate.clear();
+  EXPECT_FALSE(gate.blocked());
 }
 
 TEST(MimicBehavior, MissingMotionSourceIsRejectedExplicitly)

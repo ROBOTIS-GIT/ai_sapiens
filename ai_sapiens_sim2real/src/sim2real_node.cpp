@@ -279,10 +279,12 @@ void Sim2RealNode::add_wbc_teleop_inputs()
 {
   // Device slots first: the entry gates point at them.
   for (const auto & source : root_config_->teleop_sources()) {
+    auto & input = shared_data_->add_teleop_source_input(source.name);
+    input.pose_switch = source.pose_switch;
     control_loop_->add_sensor_handle(
       std::make_shared<TeleopSourceInputHandle>(
         node_,
-        &shared_data_->add_teleop_source_input(source.name),
+        &input,
         source,
         input_executor_.subscription_options()),
       false);

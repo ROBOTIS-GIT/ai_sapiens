@@ -335,6 +335,7 @@ std::vector<TeleopSourceConfig> RootConfig::teleop_sources() const
         read_required_yaml_string(item.second["status_topic"], path + ".status_topic");
         source.status_timeout =
         read_optional_positive(item.second, "status_timeout", source.status_timeout, path);
+        source.pose_switch = item.second["pose_switch"] && item.second["pose_switch"].as<bool>();
         sources.push_back(std::move(source));
       }
 
