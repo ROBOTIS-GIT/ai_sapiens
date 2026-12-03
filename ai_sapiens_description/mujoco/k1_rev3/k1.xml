@@ -30,6 +30,14 @@
     <material name="mat_14" rgba="0.11207494 0.1231581989 0.1333515193 1" specular="0.7799999999999999" shininess="0.6800000071525574" reflectance="0.12" emission="0.0" />
     <material name="mat_16" rgba="0.8266570506 0.07846784508 0.09320180648 1" specular="0.08" shininess="0.7400000095367432" reflectance="0.0" emission="0.0" />
     <material name="mat_17" rgba="0.03876000034 0.6799757188 0.7220273482 1" specular="0.08" shininess="0.6800000071525574" reflectance="0.0" emission="0.1100000023841858" />
+    <material name="mat_18" rgba="0.10980392 0.11372549 0.12156863 1" specular="0.13" shininess="0.34" reflectance="0.0" emission="0" />
+    <material name="mat_19" rgba="0.17254902 0.17647059 0.18823529 1" specular="0.25" shininess="0.44" reflectance="0.02" emission="0" />
+    <material name="mat_20" rgba="0.89019608 0.85098039 0.78431373 1" specular="0.14" shininess="0.38" reflectance="0.0" emission="0" />
+    <material name="mat_21" rgba="0.94509804 0.74509804 0.37647059 1" specular="0.21" shininess="0.43" reflectance="0.0" emission="0" />
+    <material name="mat_22" rgba="0.76470588 0.63137255 0.41960784 1" specular="0.69" shininess="0.65" reflectance="0.1" emission="0" />
+    <material name="mat_23" rgba="0.14117647 0.15294118 0.16862745 1" specular="0.39" shininess="0.48" reflectance="0.04" emission="0" />
+    <material name="mat_24" rgba="0.15686275 0.36862745 0.60784314 1" specular="0.16" shininess="0.39" reflectance="0.0" emission="0" />
+    <material name="mat_25" rgba="0.68627451 0.69803922 0.69019608 1" specular="0.5" shininess="0.55" reflectance="0.07" emission="0" />
     <mesh name="pelvis_collision" file="collision/pelvis.stl" />
     <mesh name="left_hip_pitch_link_collision" file="collision/left_hip_pitch_link.stl" />
     <mesh name="left_hip_roll_link_collision" file="collision/left_hip_roll_link.stl" />
@@ -107,8 +115,17 @@
     <mesh name="torso_link_mat_07" file="visual/obj/torso_link_mat_07.obj" />
     <mesh name="torso_link_mat_16" file="visual/obj/torso_link_mat_16.obj" />
     <mesh name="torso_link_mat_17" file="visual/obj/torso_link_mat_17.obj" />
+    <mesh name="torso_link_mat_18" file="visual/obj/torso_link_mat_18.obj" />
+    <mesh name="torso_link_mat_19" file="visual/obj/torso_link_mat_19.obj" />
+    <mesh name="torso_link_mat_20" file="visual/obj/torso_link_mat_20.obj" />
+    <mesh name="torso_link_mat_21" file="visual/obj/torso_link_mat_21.obj" />
+    <mesh name="torso_link_mat_22" file="visual/obj/torso_link_mat_22.obj" />
+    <mesh name="torso_link_mat_23" file="visual/obj/torso_link_mat_23.obj" />
+    <mesh name="torso_link_mat_24" file="visual/obj/torso_link_mat_24.obj" />
+    <mesh name="torso_link_mat_25" file="visual/obj/torso_link_mat_25.obj" />
     <mesh name="head_link_mat_01" file="visual/obj/head_link_mat_01.obj" />
     <mesh name="head_link_mat_04" file="visual/obj/head_link_mat_04.obj" />
+    <mesh name="head_link_mat_18" file="visual/obj/head_link_mat_18.obj" />
     <mesh name="left_shoulder_pitch_link_mat_01" file="visual/obj/left_shoulder_pitch_link_mat_01.obj" />
     <mesh name="left_shoulder_pitch_link_mat_02" file="visual/obj/left_shoulder_pitch_link_mat_02.obj" />
     <mesh name="left_shoulder_pitch_link_mat_06" file="visual/obj/left_shoulder_pitch_link_mat_06.obj" />
@@ -264,6 +281,7 @@
           <geom class="collision" type="mesh" mesh="head_link_collision" name="head_link_collision_0" pos="0 0 0" />
           <geom class="visual" type="mesh" mesh="head_link_mat_01" material="mat_01" />
           <geom class="visual" type="mesh" mesh="head_link_mat_04" material="mat_04" />
+          <geom class="visual" type="mesh" mesh="head_link_mat_18" material="mat_18" />
         </body>
         <body name="left_shoulder_pitch_link" pos="0.0015 0.068 0.319">
           <inertial mass="0.5959616" pos="-0.003520415 0.075258207 3.7174125e-06" fullinertia="0.00034360027 0.0003108203 0.00035929277 8.3175725e-06 2.0817425e-07 -7.1579636e-08" />
@@ -358,6 +376,14 @@
         <geom class="visual" type="mesh" mesh="torso_link_mat_07" material="mat_07" />
         <geom class="visual" type="mesh" mesh="torso_link_mat_16" material="mat_16" />
         <geom class="visual" type="mesh" mesh="torso_link_mat_17" material="mat_17" />
+        <geom class="visual" type="mesh" mesh="torso_link_mat_18" material="mat_18" />
+        <geom class="visual" type="mesh" mesh="torso_link_mat_19" material="mat_19" />
+        <geom class="visual" type="mesh" mesh="torso_link_mat_20" material="mat_20" />
+        <geom class="visual" type="mesh" mesh="torso_link_mat_21" material="mat_21" />
+        <geom class="visual" type="mesh" mesh="torso_link_mat_22" material="mat_22" />
+        <geom class="visual" type="mesh" mesh="torso_link_mat_23" material="mat_23" />
+        <geom class="visual" type="mesh" mesh="torso_link_mat_24" material="mat_24" />
+        <geom class="visual" type="mesh" mesh="torso_link_mat_25" material="mat_25" />
       </body>
       <geom class="visual" type="mesh" mesh="pelvis_mat_01" material="mat_01" />
       <geom class="visual" type="mesh" mesh="pelvis_mat_06" material="mat_06" />
