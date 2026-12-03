@@ -134,7 +134,7 @@ LoadedPolicyRuntimes::Entry PolicyRuntimeLoader::load_runtime(
     }
     auto session = std::make_unique<OperatorSessionRuntime>(
       node_, behavior.name, behavior.on_loss, &data->teleop_sources.at(behavior.teleop_source),
-      data, policy);
+      data, policy, behavior.startup_seconds, behavior.mode_transition_seconds);
     // Cyclo-BFM's export split at its latent next to it (human_encoder.onnx,
     // decoder.onnx): the RT step runs the split (as MorphMimic 204) and the z32
     // goes out on /ai_sapiens/wbc/latent.
