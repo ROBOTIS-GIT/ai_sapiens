@@ -31,6 +31,7 @@
 #include "ai_sapiens_sim2real/config/root_config.hpp"
 #include "ai_sapiens_sim2real/policy/policy_entry_validator.hpp"
 #include "ai_sapiens_sim2real/policy/onnx_inference.hpp"
+#include "ai_sapiens_sim2real/policy/operator_session_runtime.hpp"
 #include "ai_sapiens_sim2real/policy/wbc_teleop/morph_core.hpp"
 #include "ai_sapiens_sim2real/policy/wbc_teleop/sonic_core.hpp"
 #include "ai_sapiens_sim2real/policy/wbc_teleop/wbc_teleop_runtime.hpp"
@@ -500,6 +501,18 @@ TEST(WbcTeleopEntry, RequiresTheOperatorSessionAndAModel)
   EXPECT_TRUE(validator.evaluate(behavior, level, true, gates).allowed());
   EXPECT_EQ(validator.evaluate(behavior, level, false, gates).reason,
     EntryRejection::ImuUnusable);
+  // pose_switch: the operator's POSE is the switch, IDLE waits for it.
+  pico.pose_switch = true;
+  EXPECT_EQ(validator.evaluate(behavior, level, true, gates).reason,
+    EntryRejection::TeleopSourceNotPose);
+  pico.mode = TeleopSourceMode::Pose;
+  EXPECT_TRUE(validator.evaluate(behavior, level, true, gates).allowed());
+  ai_sapiens_sim2real::PolicyEntryValidator::MotionLimits limits;
+  limits["teleop_wbc"] = {};
+  ai_sapiens_sim2real::EntryMotion walking;
+  walking.fastest_joint_speed = 2.0f;
+  EXPECT_EQ(ai_sapiens_sim2real::PolicyEntryValidator({}, limits).evaluate(
+      behavior, level, true, gates, walking).reason, EntryRejection::TeleopRobotMoving);
 }
 
 TEST(WbcTeleopRuntime, RunsThePolicyAtFiftyHertzWithRampAndModeCrossfade)
@@ -594,6 +607,11 @@ TEST(WbcTeleopRuntime, EndOfTheOperatorSessionRequestsOnLoss)
   fixture.pico_->is_tracking = false;
   EXPECT_EQ(fixture.tick(), PolicyUpdateResult::TargetReady);
   EXPECT_TRUE(fixture.data_.requests.state_name.empty());
+  // pose_switch: leaving POSE (A+X, or the relay's drop to IDLE) ends the state.
+  fixture.pico_->pose_switch = true;
+  fixture.pico_->mode = TeleopSourceMode::Idle;
+  EXPECT_EQ(fixture.tick(), PolicyUpdateResult::TargetUnavailable);
+  EXPECT_EQ(fixture.data_.requests.state_name, "Velocity");
 }
 
 TEST(TeleopReferenceInputHandle, AcceptsOnlyLivePoseReferences)
@@ -1067,4 +1085,118 @@ TEST(WbcTeleopLatent, OperatorStatesPublishTheirEncoderToken)
   RuntimeFixture morph("", "teleop_morph");
   morph.runtime_->enter();
   EXPECT_EQ(morph.tick(), PolicyUpdateResult::TargetReady);
+}
+
+namespace
+{
+// A policy runtime that returns scripted targets, or throws.
+class ScriptedRuntime : public ai_sapiens_sim2real::PolicyRuntimeBase
+{
+public:
+  ScriptedRuntime() {command_.resize(1);}
+  void reset() override {}
+  void enter() override {}
+  ai_sapiens_sim2real::PolicyUpdateResult update(const rclcpp::Duration &) override
+  {
+    if (throws) {
+      throw std::runtime_error("Cyclo WBC human tracking unavailable");
+    }
+    command_.position[0] = next_target;
+    return ai_sapiens_sim2real::PolicyUpdateResult::TargetReady;
+  }
+  void flush_diagnostics() override {}
+  void set_active_behavior(const std::string &, const std::string &) override {}
+  const ai_sapiens_sim2real::JointCommand & target_command() const override {return command_;}
+  const std::vector<size_t> & controlled_joints() const override {return joints_;}
+
+  bool throws{false};
+  float next_target{0.5f};
+
+private:
+  ai_sapiens_sim2real::JointCommand command_;
+  std::vector<size_t> joints_{0};
+};
+
+struct SessionFixture
+{
+  SessionFixture()
+  {
+    data.resize(1U, 1U);
+    data.sensors.joint_pos[0] = 0.9f;  // the measured entry posture
+    pico.is_status_fresh = pico.is_tracking = pico.is_calibrated = true;
+    pico.mode = ai_sapiens_sim2real::TeleopSourceMode::Idle;
+    session = std::make_unique<ai_sapiens_sim2real::OperatorSessionRuntime>(
+      std::make_shared<rclcpp::Node>("operator_session_test"), "teleop_cyclo_bfm", "Velocity",
+      &pico, &data, &inner, [this]() {return input_available;},
+      std::vector<ai_sapiens_sim2real::PositionLimit>{std::pair<float, float>{-1.0f, 1.0f}},
+      0.08, 0.04);  // 4 startup steps, 2 transition steps
+  }
+  ai_sapiens_sim2real::SharedControlData data;
+  ai_sapiens_sim2real::TeleopSourceInput pico;
+  ScriptedRuntime inner;
+  bool input_available{true};
+  std::unique_ptr<ai_sapiens_sim2real::OperatorSessionRuntime> session;
+};
+}  // namespace
+
+TEST(OperatorSessionRuntime, APolicyStepExceptionRequestsOnLossInsteadOfThrowing)
+{
+  // The live input can expire between the availability check and the policy step
+  // (CycloHumanObservation::compute throws): the RT loop must not see the exception.
+  SessionFixture f;
+  f.session->enter();
+  EXPECT_EQ(f.session->update(rclcpp::Duration::from_seconds(0.02)),
+    ai_sapiens_sim2real::PolicyUpdateResult::TargetReady);
+  f.inner.throws = true;
+  ai_sapiens_sim2real::PolicyUpdateResult result{};
+  EXPECT_NO_THROW(result = f.session->update(rclcpp::Duration::from_seconds(0.02)));
+  EXPECT_EQ(result, ai_sapiens_sim2real::PolicyUpdateResult::TargetUnavailable);
+  EXPECT_EQ(f.data.requests.state_name, "Velocity");
+  // Requested once; the inner runtime is not stepped again.
+  f.inner.throws = false;
+  EXPECT_EQ(f.session->update(rclcpp::Duration::from_seconds(0.02)),
+    ai_sapiens_sim2real::PolicyUpdateResult::TargetUnavailable);
+}
+
+TEST(OperatorSessionRuntime, MissingInputRequestsOnLossBeforeThePolicyStep)
+{
+  SessionFixture f;
+  f.session->enter();
+  f.input_available = false;
+  f.inner.throws = true;  // would throw if it were stepped
+  EXPECT_EQ(f.session->update(rclcpp::Duration::from_seconds(0.02)),
+    ai_sapiens_sim2real::PolicyUpdateResult::TargetUnavailable);
+  EXPECT_EQ(f.data.requests.state_name, "Velocity");
+}
+
+TEST(OperatorSessionRuntime, PoseSwitchEndsTheStateWhenTheOperatorLeavesPose)
+{
+  SessionFixture f;
+  f.pico.pose_switch = true;
+  f.pico.mode = ai_sapiens_sim2real::TeleopSourceMode::Pose;
+  f.session->enter();
+  EXPECT_EQ(f.session->update(rclcpp::Duration::from_seconds(0.02)),
+    ai_sapiens_sim2real::PolicyUpdateResult::TargetReady);
+  f.pico.mode = ai_sapiens_sim2real::TeleopSourceMode::Idle;
+  EXPECT_EQ(f.session->update(rclcpp::Duration::from_seconds(0.02)),
+    ai_sapiens_sim2real::PolicyUpdateResult::TargetUnavailable);
+  EXPECT_EQ(f.data.requests.state_name, "Velocity");
+}
+
+TEST(OperatorSessionRuntime, TheEntryOffsetStaysInsideTheJointLimits)
+{
+  // Entry posture 0.9, first target 0.5: offset 0.4, decaying over 4 steps. The live
+  // target then rises to 0.95: 0.95 + 0.75 * 0.4 = 1.25 without the clamp (limit 1.0).
+  SessionFixture f;
+  f.session->enter();
+  ASSERT_EQ(f.session->update(rclcpp::Duration::from_seconds(0.02)),
+    ai_sapiens_sim2real::PolicyUpdateResult::TargetReady);
+  EXPECT_NEAR(f.session->target_command().position[0], 0.5f + 0.75f * 0.4f, 1e-6f);
+  f.inner.next_target = 0.95f;
+  for (int step = 0; step < 3; ++step) {
+    ASSERT_EQ(f.session->update(rclcpp::Duration::from_seconds(0.02)),
+      ai_sapiens_sim2real::PolicyUpdateResult::TargetReady);
+    EXPECT_LE(f.session->target_command().position[0], 1.0f);
+  }
+  EXPECT_NEAR(f.session->target_command().position[0], 0.95f, 1e-6f);  // offset decayed
 }

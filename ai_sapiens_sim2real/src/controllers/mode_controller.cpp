@@ -48,6 +48,7 @@ void ModeController::update(const rclcpp::Time & /*time*/, const rclcpp::Duratio
   // Triggered transitions and edge checks compare against last tick's input;
   // advancing it unconditionally makes every edge last exactly one tick.
   previous_teleop_input_ = make_current_teleop_input();
+  was_operator_pose_ = is_operator_pose();
 }
 
 void ModeController::reset()
@@ -352,6 +353,16 @@ ModeController::StateRequest ModeController::resolve_state_request_from_transiti
     mode_->active_state_name, make_current_teleop_input(), previous_teleop_input_);
   if (requested) {
     return make_state_request_from_fsm(*requested, TransitionReason::TeleopInputCondition);
+  }
+
+  // pose_switch: the RC selects the teleop state and the operator's new POSE (A+X)
+  // enters it, also from Velocity whose mimic transition is edge-triggered.
+  if (is_operator_pose() && !was_operator_pose_) {
+    const auto selected = mode_state_machine_.resolve_state_request_by_level_match(
+      mode_->active_state_name, make_current_teleop_input());
+    if (selected && is_pose_switched_state(selected->name)) {
+      return make_state_request_from_fsm(*selected, TransitionReason::TeleopInputCondition);
+    }
   }
 
   return make_keep_current_state_request();
@@ -968,6 +979,30 @@ void ModeController::update_entry_retry_gate()
 {
   const auto input = make_current_teleop_input();
   entry_retry_gate_.observe(input.available, input.input_code);
+  // pose_switch: a new POSE asks again, as moving the RC switch does.
+  if (is_operator_pose() && !was_operator_pose_) {
+    entry_retry_gate_.clear();
+  }
+}
+
+bool ModeController::is_operator_pose() const
+{
+  // A stale status keeps the last answer: a link gap is never a new POSE.
+  bool pose = was_operator_pose_;
+  for (const auto & source : state_->teleop_sources) {
+    if (source.second.pose_switch && source.second.is_status_fresh) {
+      pose = source.second.mode == TeleopSourceMode::Pose;
+    }
+  }
+  return pose;
+}
+
+bool ModeController::is_pose_switched_state(const std::string & state_name) const
+{
+  const auto gate = state_->behavior_teleop_sources.find(
+    behavior_for_state(state_name).policy_name);
+  return gate != state_->behavior_teleop_sources.end() && gate->second != nullptr &&
+         gate->second->pose_switch;
 }
 
 PolicyEntryResult ModeController::evaluate_state_entry(const StateRequest & request) const

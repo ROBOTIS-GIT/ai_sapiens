@@ -323,6 +323,7 @@ teleop_sources:
   pico:
     status_topic: /ai_sapiens/teleop/pico/status   # TeleopSourceStatus
     status_timeout: 0.3                            # optional, seconds
+    pose_switch: true                              # optional, default false (below)
 
 state_behaviors:
   teleop_gear_sonic:
@@ -344,6 +345,15 @@ Tracking loss during a session is not an exit: the relay drops POSE to IDLE and
 the controller keeps the robot on its stand. On K1 the WBC teleop states
 use the shared PICO relay (`ai_sapiens_groot_wbc`, `pico_relay/`), whose
 A+B+X+Y calibration and emergency stop drive these rules.
+
+`pose_switch: true` makes the operator's POSE the switch into teleoperation. The RC
+only selects the teleop state: while the source is in IDLE the request waits
+(`teleop_source_not_pose`) and the robot stays in its state (Velocity). A new POSE
+(A+X) enters the selected state, with the same entry rules (a standing robot,
+otherwise `teleop_robot_moving`; A+X twice or the RC switch asks again), and the
+robot follows the operator at once, the startup offset carrying it from the measured
+posture. Leaving POSE (A+X, or the relay's drop to IDLE on tracking loss) requests
+`on_loss` (`operator_idle`). A status gap is never a new POSE.
 
 #### Latent interface (SONIC models)
 
