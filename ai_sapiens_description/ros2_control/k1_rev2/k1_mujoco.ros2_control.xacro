@@ -2,15 +2,15 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
   <xacro:macro
     name="k1_mujoco_system"
-    params="viewer:=^|true gantry:=^|true">
+    params="viewer:=^|true gantry:=^|true scene_model:=k1_rev2">
     <ros2_control name="k1_mujoco" type="system">
       <hardware>
         <plugin>mujoco_hardware_interface/MujocoSystem</plugin>
         <xacro:if value="${gantry}">
-          <param name="scene_file">$(find ai_sapiens_description)/mujoco/k1_rev2/scene_gantry.xml</param>
+          <param name="scene_file">$(find ai_sapiens_description)/mujoco/${scene_model}/scene_gantry.xml</param>
         </xacro:if>
         <xacro:unless value="${gantry}">
-          <param name="scene_file">$(find ai_sapiens_description)/mujoco/k1_rev2/scene.xml</param>
+          <param name="scene_file">$(find ai_sapiens_description)/mujoco/${scene_model}/scene.xml</param>
         </xacro:unless>
         <param name="viewer">${viewer}</param>
         <param name="gantry">${gantry}</param>

@@ -1,0 +1,400 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mujoco model="k1_rev3">
+  <compiler angle="radian" meshdir="../../meshes/k1_rev3" autolimits="true" />
+  <option integrator="implicitfast" />
+  <default>
+    <joint damping="0" armature="0" frictionloss="0" />
+    <default class="visual">
+      <geom type="mesh" contype="0" conaffinity="0" group="2" density="0" />
+    </default>
+    <default class="collision">
+      <geom contype="1" conaffinity="1" group="3" density="0" rgba="0.45 0.65 0.85 0.35" />
+    </default>
+    <default class="QC060-200-R020-RE">
+      <joint armature="0.00564892" />
+      <motor ctrllimited="true" ctrlrange="-47.277 47.277" forcelimited="true" forcerange="-47.277 47.277" />
+    </default>
+    <default class="QC080-240-R020-RE">
+      <joint armature="0.01936542" />
+      <motor ctrllimited="true" ctrlrange="-96.864 96.864" forcelimited="true" forcerange="-96.864 96.864" />
+    </default>
+  </default>
+  <asset>
+    <material name="mat_00" rgba="0.05070871398 0.05070871398 0.05070871398 1" specular="0.08" shininess="0.44999998807907104" reflectance="0.0" emission="0.0" />
+    <material name="mat_01" rgba="0.8196078431 0.8274509804 0.8352941176 1" specular="0.08" shininess="0.5200000107288361" reflectance="0.0" emission="0.0" />
+    <material name="mat_02" rgba="0.7611121936 0.7673756655 0.773573053 1" specular="0.6750000166893004" shininess="0.7400000095367432" reflectance="0.10200000286102294" emission="0.0" />
+    <material name="mat_04" rgba="0.07016478246 0.09320180648 0.11207494 1" specular="0.1639999981224537" shininess="0.9149999991059303" reflectance="0.014399999678134918" emission="0.0" />
+    <material name="mat_06" rgba="0.11207494 0.1231581989 0.1333515193 1" specular="0.5349999833106994" shininess="0.7199999988079071" reflectance="0.07799999713897705" emission="0.0" />
+    <material name="mat_07" rgba="0.8860039667 0.8911433123 0.8962438693 1" specular="0.7799999999999999" shininess="0.8199999928474426" reflectance="0.12" emission="0.0" />
+    <material name="mat_08" rgba="0.08610420714 0.09320180648 0.09985282129 1" specular="0.08" shininess="0.38999998569488525" reflectance="0.0" emission="0.0" />
+    <material name="mat_14" rgba="0.11207494 0.1231581989 0.1333515193 1" specular="0.7799999999999999" shininess="0.6800000071525574" reflectance="0.12" emission="0.0" />
+    <material name="mat_16" rgba="0.8266570506 0.07846784508 0.09320180648 1" specular="0.08" shininess="0.7400000095367432" reflectance="0.0" emission="0.0" />
+    <material name="mat_17" rgba="0.03876000034 0.6799757188 0.7220273482 1" specular="0.08" shininess="0.6800000071525574" reflectance="0.0" emission="0.1100000023841858" />
+    <mesh name="pelvis_collision" file="collision/pelvis.stl" />
+    <mesh name="left_hip_pitch_link_collision" file="collision/left_hip_pitch_link.stl" />
+    <mesh name="left_hip_roll_link_collision" file="collision/left_hip_roll_link.stl" />
+    <mesh name="left_hip_yaw_link_collision" file="collision/left_hip_yaw_link.stl" />
+    <mesh name="left_knee_link_collision" file="collision/left_knee_link.stl" />
+    <mesh name="left_ankle_roll_link_collision" file="collision/left_ankle_roll_link.stl" />
+    <mesh name="right_hip_pitch_link_collision" file="collision/right_hip_pitch_link.stl" />
+    <mesh name="right_hip_roll_link_collision" file="collision/right_hip_roll_link.stl" />
+    <mesh name="right_hip_yaw_link_collision" file="collision/right_hip_yaw_link.stl" />
+    <mesh name="right_knee_link_collision" file="collision/right_knee_link.stl" />
+    <mesh name="right_ankle_roll_link_collision" file="collision/right_ankle_roll_link.stl" />
+    <mesh name="torso_link_collision" file="collision/torso_link.stl" />
+    <mesh name="head_link_collision" file="collision/head_link.stl" />
+    <mesh name="left_shoulder_roll_link_collision" file="collision/left_shoulder_roll_link.stl" />
+    <mesh name="left_shoulder_yaw_link_collision" file="collision/left_shoulder_yaw_link.stl" />
+    <mesh name="left_elbow_link_collision" file="collision/left_elbow_link.stl" />
+    <mesh name="left_wrist_roll_rubber_hand_collision" file="collision/left_wrist_roll_rubber_hand.stl" />
+    <mesh name="left_wrist_roll_forearm_collision" file="collision/left_wrist_roll_forearm.stl" />
+    <mesh name="right_shoulder_roll_link_collision" file="collision/right_shoulder_roll_link.stl" />
+    <mesh name="right_shoulder_yaw_link_collision" file="collision/right_shoulder_yaw_link.stl" />
+    <mesh name="right_elbow_link_collision" file="collision/right_elbow_link.stl" />
+    <mesh name="right_wrist_roll_rubber_hand_collision" file="collision/right_wrist_roll_rubber_hand.stl" />
+    <mesh name="right_wrist_roll_forearm_collision" file="collision/right_wrist_roll_forearm.stl" />
+    <mesh name="pelvis_mat_01" file="visual/obj/pelvis_mat_01.obj" />
+    <mesh name="pelvis_mat_06" file="visual/obj/pelvis_mat_06.obj" />
+    <mesh name="pelvis_mat_07" file="visual/obj/pelvis_mat_07.obj" />
+    <mesh name="left_hip_pitch_link_mat_01" file="visual/obj/left_hip_pitch_link_mat_01.obj" />
+    <mesh name="left_hip_pitch_link_mat_02" file="visual/obj/left_hip_pitch_link_mat_02.obj" />
+    <mesh name="left_hip_pitch_link_mat_06" file="visual/obj/left_hip_pitch_link_mat_06.obj" />
+    <mesh name="left_hip_pitch_link_mat_07" file="visual/obj/left_hip_pitch_link_mat_07.obj" />
+    <mesh name="left_hip_roll_link_mat_01" file="visual/obj/left_hip_roll_link_mat_01.obj" />
+    <mesh name="left_hip_roll_link_mat_02" file="visual/obj/left_hip_roll_link_mat_02.obj" />
+    <mesh name="left_hip_roll_link_mat_06" file="visual/obj/left_hip_roll_link_mat_06.obj" />
+    <mesh name="left_hip_roll_link_mat_07" file="visual/obj/left_hip_roll_link_mat_07.obj" />
+    <mesh name="left_hip_yaw_link_mat_01" file="visual/obj/left_hip_yaw_link_mat_01.obj" />
+    <mesh name="left_hip_yaw_link_mat_02" file="visual/obj/left_hip_yaw_link_mat_02.obj" />
+    <mesh name="left_hip_yaw_link_mat_06" file="visual/obj/left_hip_yaw_link_mat_06.obj" />
+    <mesh name="left_hip_yaw_link_mat_07" file="visual/obj/left_hip_yaw_link_mat_07.obj" />
+    <mesh name="left_knee_link_mat_01" file="visual/obj/left_knee_link_mat_01.obj" />
+    <mesh name="left_knee_link_mat_02" file="visual/obj/left_knee_link_mat_02.obj" />
+    <mesh name="left_knee_link_mat_06" file="visual/obj/left_knee_link_mat_06.obj" />
+    <mesh name="left_ankle_pitch_link_mat_01" file="visual/obj/left_ankle_pitch_link_mat_01.obj" />
+    <mesh name="left_ankle_pitch_link_mat_02" file="visual/obj/left_ankle_pitch_link_mat_02.obj" />
+    <mesh name="left_ankle_pitch_link_mat_06" file="visual/obj/left_ankle_pitch_link_mat_06.obj" />
+    <mesh name="left_ankle_pitch_link_mat_14" file="visual/obj/left_ankle_pitch_link_mat_14.obj" />
+    <mesh name="left_ankle_roll_link_mat_02" file="visual/obj/left_ankle_roll_link_mat_02.obj" />
+    <mesh name="left_ankle_roll_link_mat_06" file="visual/obj/left_ankle_roll_link_mat_06.obj" />
+    <mesh name="left_ankle_roll_link_mat_08" file="visual/obj/left_ankle_roll_link_mat_08.obj" />
+    <mesh name="right_hip_pitch_link_mat_01" file="visual/obj/right_hip_pitch_link_mat_01.obj" />
+    <mesh name="right_hip_pitch_link_mat_02" file="visual/obj/right_hip_pitch_link_mat_02.obj" />
+    <mesh name="right_hip_pitch_link_mat_06" file="visual/obj/right_hip_pitch_link_mat_06.obj" />
+    <mesh name="right_hip_pitch_link_mat_07" file="visual/obj/right_hip_pitch_link_mat_07.obj" />
+    <mesh name="right_hip_roll_link_mat_01" file="visual/obj/right_hip_roll_link_mat_01.obj" />
+    <mesh name="right_hip_roll_link_mat_02" file="visual/obj/right_hip_roll_link_mat_02.obj" />
+    <mesh name="right_hip_roll_link_mat_06" file="visual/obj/right_hip_roll_link_mat_06.obj" />
+    <mesh name="right_hip_roll_link_mat_07" file="visual/obj/right_hip_roll_link_mat_07.obj" />
+    <mesh name="right_hip_yaw_link_mat_01" file="visual/obj/right_hip_yaw_link_mat_01.obj" />
+    <mesh name="right_hip_yaw_link_mat_02" file="visual/obj/right_hip_yaw_link_mat_02.obj" />
+    <mesh name="right_hip_yaw_link_mat_06" file="visual/obj/right_hip_yaw_link_mat_06.obj" />
+    <mesh name="right_hip_yaw_link_mat_07" file="visual/obj/right_hip_yaw_link_mat_07.obj" />
+    <mesh name="right_knee_link_mat_01" file="visual/obj/right_knee_link_mat_01.obj" />
+    <mesh name="right_knee_link_mat_02" file="visual/obj/right_knee_link_mat_02.obj" />
+    <mesh name="right_knee_link_mat_06" file="visual/obj/right_knee_link_mat_06.obj" />
+    <mesh name="right_ankle_pitch_link_mat_01" file="visual/obj/right_ankle_pitch_link_mat_01.obj" />
+    <mesh name="right_ankle_pitch_link_mat_02" file="visual/obj/right_ankle_pitch_link_mat_02.obj" />
+    <mesh name="right_ankle_pitch_link_mat_06" file="visual/obj/right_ankle_pitch_link_mat_06.obj" />
+    <mesh name="right_ankle_pitch_link_mat_14" file="visual/obj/right_ankle_pitch_link_mat_14.obj" />
+    <mesh name="right_ankle_roll_link_mat_02" file="visual/obj/right_ankle_roll_link_mat_02.obj" />
+    <mesh name="right_ankle_roll_link_mat_06" file="visual/obj/right_ankle_roll_link_mat_06.obj" />
+    <mesh name="right_ankle_roll_link_mat_08" file="visual/obj/right_ankle_roll_link_mat_08.obj" />
+    <mesh name="torso_link_mat_00" file="visual/obj/torso_link_mat_00.obj" />
+    <mesh name="torso_link_mat_01" file="visual/obj/torso_link_mat_01.obj" />
+    <mesh name="torso_link_mat_02" file="visual/obj/torso_link_mat_02.obj" />
+    <mesh name="torso_link_mat_06" file="visual/obj/torso_link_mat_06.obj" />
+    <mesh name="torso_link_mat_07" file="visual/obj/torso_link_mat_07.obj" />
+    <mesh name="torso_link_mat_16" file="visual/obj/torso_link_mat_16.obj" />
+    <mesh name="torso_link_mat_17" file="visual/obj/torso_link_mat_17.obj" />
+    <mesh name="head_link_mat_01" file="visual/obj/head_link_mat_01.obj" />
+    <mesh name="head_link_mat_04" file="visual/obj/head_link_mat_04.obj" />
+    <mesh name="left_shoulder_pitch_link_mat_01" file="visual/obj/left_shoulder_pitch_link_mat_01.obj" />
+    <mesh name="left_shoulder_pitch_link_mat_02" file="visual/obj/left_shoulder_pitch_link_mat_02.obj" />
+    <mesh name="left_shoulder_pitch_link_mat_06" file="visual/obj/left_shoulder_pitch_link_mat_06.obj" />
+    <mesh name="left_shoulder_pitch_link_mat_07" file="visual/obj/left_shoulder_pitch_link_mat_07.obj" />
+    <mesh name="left_shoulder_roll_link_mat_01" file="visual/obj/left_shoulder_roll_link_mat_01.obj" />
+    <mesh name="left_shoulder_roll_link_mat_06" file="visual/obj/left_shoulder_roll_link_mat_06.obj" />
+    <mesh name="left_shoulder_roll_link_mat_07" file="visual/obj/left_shoulder_roll_link_mat_07.obj" />
+    <mesh name="left_shoulder_yaw_link_mat_01" file="visual/obj/left_shoulder_yaw_link_mat_01.obj" />
+    <mesh name="left_shoulder_yaw_link_mat_02" file="visual/obj/left_shoulder_yaw_link_mat_02.obj" />
+    <mesh name="left_shoulder_yaw_link_mat_06" file="visual/obj/left_shoulder_yaw_link_mat_06.obj" />
+    <mesh name="left_shoulder_yaw_link_mat_07" file="visual/obj/left_shoulder_yaw_link_mat_07.obj" />
+    <mesh name="left_elbow_link_mat_01" file="visual/obj/left_elbow_link_mat_01.obj" />
+    <mesh name="left_elbow_link_mat_06" file="visual/obj/left_elbow_link_mat_06.obj" />
+    <mesh name="left_elbow_link_mat_07" file="visual/obj/left_elbow_link_mat_07.obj" />
+    <mesh name="left_wrist_roll_rubber_hand_mat_01" file="visual/obj/left_wrist_roll_rubber_hand_mat_01.obj" />
+    <mesh name="left_wrist_roll_rubber_hand_mat_06" file="visual/obj/left_wrist_roll_rubber_hand_mat_06.obj" />
+    <mesh name="left_wrist_roll_rubber_hand_mat_07" file="visual/obj/left_wrist_roll_rubber_hand_mat_07.obj" />
+    <mesh name="left_wrist_roll_rubber_hand_mat_08" file="visual/obj/left_wrist_roll_rubber_hand_mat_08.obj" />
+    <mesh name="right_shoulder_pitch_link_mat_01" file="visual/obj/right_shoulder_pitch_link_mat_01.obj" />
+    <mesh name="right_shoulder_pitch_link_mat_02" file="visual/obj/right_shoulder_pitch_link_mat_02.obj" />
+    <mesh name="right_shoulder_pitch_link_mat_06" file="visual/obj/right_shoulder_pitch_link_mat_06.obj" />
+    <mesh name="right_shoulder_pitch_link_mat_07" file="visual/obj/right_shoulder_pitch_link_mat_07.obj" />
+    <mesh name="right_shoulder_roll_link_mat_01" file="visual/obj/right_shoulder_roll_link_mat_01.obj" />
+    <mesh name="right_shoulder_roll_link_mat_06" file="visual/obj/right_shoulder_roll_link_mat_06.obj" />
+    <mesh name="right_shoulder_roll_link_mat_07" file="visual/obj/right_shoulder_roll_link_mat_07.obj" />
+    <mesh name="right_shoulder_yaw_link_mat_01" file="visual/obj/right_shoulder_yaw_link_mat_01.obj" />
+    <mesh name="right_shoulder_yaw_link_mat_02" file="visual/obj/right_shoulder_yaw_link_mat_02.obj" />
+    <mesh name="right_shoulder_yaw_link_mat_06" file="visual/obj/right_shoulder_yaw_link_mat_06.obj" />
+    <mesh name="right_shoulder_yaw_link_mat_07" file="visual/obj/right_shoulder_yaw_link_mat_07.obj" />
+    <mesh name="right_elbow_link_mat_01" file="visual/obj/right_elbow_link_mat_01.obj" />
+    <mesh name="right_elbow_link_mat_06" file="visual/obj/right_elbow_link_mat_06.obj" />
+    <mesh name="right_elbow_link_mat_07" file="visual/obj/right_elbow_link_mat_07.obj" />
+    <mesh name="right_wrist_roll_rubber_hand_mat_01" file="visual/obj/right_wrist_roll_rubber_hand_mat_01.obj" />
+    <mesh name="right_wrist_roll_rubber_hand_mat_06" file="visual/obj/right_wrist_roll_rubber_hand_mat_06.obj" />
+    <mesh name="right_wrist_roll_rubber_hand_mat_07" file="visual/obj/right_wrist_roll_rubber_hand_mat_07.obj" />
+    <mesh name="right_wrist_roll_rubber_hand_mat_08" file="visual/obj/right_wrist_roll_rubber_hand_mat_08.obj" />
+  </asset>
+  <worldbody>
+    <body name="pelvis" pos="0 0 0.7955">
+      <geom class="collision" type="mesh" mesh="pelvis_collision" name="pelvis_collision_0" pos="0 0 0" />
+      <freejoint name="floating_base_joint" />
+      <inertial mass="3.5943341" pos="-0.0020627335 0 -0.051450746" fullinertia="0.012392586 0.0088611536 0.007180885 -7.9804609e-08 4.4791305e-05 0" />
+      <site name="imu" pos="0 0 0" quat="1 0 0 0" size="0.01" group="4" />
+      <body name="left_hip_pitch_link" pos="0 0.04 -0.081">
+        <geom class="collision" type="mesh" mesh="left_hip_pitch_link_collision" name="left_hip_pitch_link_collision_0" pos="0 0 0" />
+        <inertial mass="1.2534027" pos="-0.00056366419 0.079857773 -0.026004231" fullinertia="0.0016543743 0.001270739 0.0013239132 5.9230591e-06 -3.8387661e-06 0.00016699531" />
+        <joint name="left_hip_pitch_joint" class="QC080-240-R020-RE" type="hinge" axis="0 1 0" range="-2.4435 2.4435" limited="true" actuatorfrclimited="true" actuatorfrcrange="-96.864 96.864" />
+        <body name="left_hip_roll_link" pos="-0.008 0.085 -0.03">
+          <geom class="collision" type="mesh" mesh="left_hip_roll_link_collision" name="left_hip_roll_link_collision_0" pos="0 0 0" />
+          <inertial mass="1.5819498" pos="0.01433162 -8.195338e-06 -0.077018059" fullinertia="0.0029334478 0.00340059 0.0019440476 0 -8.2556605e-05 -4.4128576e-08" />
+          <joint name="left_hip_roll_joint" class="QC080-240-R020-RE" type="hinge" axis="1 0 0" range="-0.6109 2.5307" limited="true" actuatorfrclimited="true" actuatorfrcrange="-96.864 96.864" />
+          <body name="left_hip_yaw_link" pos="0.015 0 -0.0905">
+            <geom class="collision" type="mesh" mesh="left_hip_yaw_link_collision" name="left_hip_yaw_link_collision_0" pos="0 0 0" />
+            <inertial mass="2.0547341" pos="-0.0015620241 -0.0062944673 -0.1804159" fullinertia="0.012060414 0.012345956 0.0020131937 -9.6247198e-05 -0.00046729963 -0.00087177368" />
+            <joint name="left_hip_yaw_joint" class="QC080-240-R020-RE" type="hinge" axis="0 0 1" range="-3.1416 3.1416" limited="true" actuatorfrclimited="true" actuatorfrcrange="-96.864 96.864" />
+            <body name="left_knee_link" pos="-0.007 0 -0.2365">
+              <geom class="collision" type="mesh" mesh="left_knee_link_collision" name="left_knee_link_collision_0" pos="0 0 0" />
+              <inertial mass="2.5629916" pos="-0.0016447544 0.0021563344 -0.12928109" fullinertia="0.012558863 0.012849472 0.0032421174 0.00023704406 -0.0006618366 -0.00030839638" />
+              <joint name="left_knee_joint" class="QC080-240-R020-RE" type="hinge" axis="0 1 0" range="0 2.3562" limited="true" actuatorfrclimited="true" actuatorfrcrange="-96.864 96.864" />
+              <body name="left_ankle_pitch_link" pos="0 0 -0.294">
+                <inertial mass="0.71161225" pos="0.0029623826 -1.9543936e-05 0.0035981777" fullinertia="0.00038927982 0.00051951823 0.00052463682 -7.2163111e-07 8.1073832e-05 1.7274215e-07" />
+                <joint name="left_ankle_pitch_joint" class="QC080-240-R020-RE" type="hinge" axis="0 1 0" range="-0.7854 0.7854" limited="true" actuatorfrclimited="true" actuatorfrcrange="-96.864 96.864" />
+                <body name="left_ankle_roll_link" pos="0 0 0">
+                  <geom class="collision" type="mesh" mesh="left_ankle_roll_link_collision" name="left_ankle_roll_link_collision_0" pos="0 0 0" />
+                  <inertial mass="0.62084443" pos="0.034815173 -2.3667619e-06 -0.041481307" fullinertia="0.00041210456 0.0015320701 0.0016206566 -1.0955342e-08 3.7234758e-05 -3.3077682e-08" />
+                  <joint name="left_ankle_roll_joint" class="QC060-200-R020-RE" type="hinge" axis="1 0 0" range="-0.5236 0.5236" limited="true" actuatorfrclimited="true" actuatorfrcrange="-47.277 47.277" />
+                  <geom class="visual" type="mesh" mesh="left_ankle_roll_link_mat_02" material="mat_02" />
+                  <geom class="visual" type="mesh" mesh="left_ankle_roll_link_mat_06" material="mat_06" />
+                  <geom class="visual" type="mesh" mesh="left_ankle_roll_link_mat_08" material="mat_08" />
+                </body>
+                <geom class="visual" type="mesh" mesh="left_ankle_pitch_link_mat_01" material="mat_01" />
+                <geom class="visual" type="mesh" mesh="left_ankle_pitch_link_mat_02" material="mat_02" />
+                <geom class="visual" type="mesh" mesh="left_ankle_pitch_link_mat_06" material="mat_06" />
+                <geom class="visual" type="mesh" mesh="left_ankle_pitch_link_mat_14" material="mat_14" />
+              </body>
+              <geom class="visual" type="mesh" mesh="left_knee_link_mat_01" material="mat_01" />
+              <geom class="visual" type="mesh" mesh="left_knee_link_mat_02" material="mat_02" />
+              <geom class="visual" type="mesh" mesh="left_knee_link_mat_06" material="mat_06" />
+            </body>
+            <geom class="visual" type="mesh" mesh="left_hip_yaw_link_mat_01" material="mat_01" />
+            <geom class="visual" type="mesh" mesh="left_hip_yaw_link_mat_02" material="mat_02" />
+            <geom class="visual" type="mesh" mesh="left_hip_yaw_link_mat_06" material="mat_06" />
+            <geom class="visual" type="mesh" mesh="left_hip_yaw_link_mat_07" material="mat_07" />
+          </body>
+          <geom class="visual" type="mesh" mesh="left_hip_roll_link_mat_01" material="mat_01" />
+          <geom class="visual" type="mesh" mesh="left_hip_roll_link_mat_02" material="mat_02" />
+          <geom class="visual" type="mesh" mesh="left_hip_roll_link_mat_06" material="mat_06" />
+          <geom class="visual" type="mesh" mesh="left_hip_roll_link_mat_07" material="mat_07" />
+        </body>
+        <geom class="visual" type="mesh" mesh="left_hip_pitch_link_mat_01" material="mat_01" />
+        <geom class="visual" type="mesh" mesh="left_hip_pitch_link_mat_02" material="mat_02" />
+        <geom class="visual" type="mesh" mesh="left_hip_pitch_link_mat_06" material="mat_06" />
+        <geom class="visual" type="mesh" mesh="left_hip_pitch_link_mat_07" material="mat_07" />
+      </body>
+      <body name="right_hip_pitch_link" pos="0 -0.04 -0.081">
+        <geom class="collision" type="mesh" mesh="right_hip_pitch_link_collision" name="right_hip_pitch_link_collision_0" pos="0 0 0" />
+        <inertial mass="1.2536024" pos="-0.00056010582 -0.079857649 -0.025990738" fullinertia="0.0016551328 0.001271026 0.0013243575 -6.4739395e-06 -3.7629387e-06 -0.00016729897" />
+        <joint name="right_hip_pitch_joint" class="QC080-240-R020-RE" type="hinge" axis="0 1 0" range="-2.4435 2.4435" limited="true" actuatorfrclimited="true" actuatorfrcrange="-96.864 96.864" />
+        <body name="right_hip_roll_link" pos="-0.008 -0.085 -0.03">
+          <geom class="collision" type="mesh" mesh="right_hip_roll_link_collision" name="right_hip_roll_link_collision_0" pos="0 0 0" />
+          <inertial mass="1.5819498" pos="0.014749609 -8.2111537e-06 -0.077018059" fullinertia="0.0029334478 0.003401478 0.0019443838 0 -9.2976748e-05 4.3397499e-07" />
+          <joint name="right_hip_roll_joint" class="QC080-240-R020-RE" type="hinge" axis="1 0 0" range="-2.5307 0.6109" limited="true" actuatorfrclimited="true" actuatorfrcrange="-96.864 96.864" />
+          <body name="right_hip_yaw_link" pos="0.015 0 -0.0905">
+            <geom class="collision" type="mesh" mesh="right_hip_yaw_link_collision" name="right_hip_yaw_link_collision_0" pos="0 0 0" />
+            <inertial mass="2.0576902" pos="-0.0015618953 0.0063347607 -0.18022282" fullinertia="0.012112711 0.012396117 0.0020151134 9.6212823e-05 -0.00046733031 0.00086073245" />
+            <joint name="right_hip_yaw_joint" class="QC080-240-R020-RE" type="hinge" axis="0 0 1" range="-3.1416 3.1416" limited="true" actuatorfrclimited="true" actuatorfrcrange="-96.864 96.864" />
+            <body name="right_knee_link" pos="-0.007 0 -0.2365">
+              <geom class="collision" type="mesh" mesh="right_knee_link_collision" name="right_knee_link_collision_0" pos="0 0 0" />
+              <inertial mass="2.5535518" pos="-0.0016321838 -0.0023329153 -0.12933436" fullinertia="0.012530315 0.012835147 0.0032140911 -0.00023704874 -0.00066258615 0.00031738375" />
+              <joint name="right_knee_joint" class="QC080-240-R020-RE" type="hinge" axis="0 1 0" range="0 2.3562" limited="true" actuatorfrclimited="true" actuatorfrcrange="-96.864 96.864" />
+              <body name="right_ankle_pitch_link" pos="0 0 -0.294">
+                <inertial mass="0.71161225" pos="0.0029623826 -1.9543936e-05 0.0035981777" fullinertia="0.00038927982 0.00051951823 0.00052463682 -7.2163111e-07 8.1073832e-05 1.7274215e-07" />
+                <joint name="right_ankle_pitch_joint" class="QC080-240-R020-RE" type="hinge" axis="0 1 0" range="-0.7854 0.7854" limited="true" actuatorfrclimited="true" actuatorfrcrange="-96.864 96.864" />
+                <body name="right_ankle_roll_link" pos="0 0 0">
+                  <geom class="collision" type="mesh" mesh="right_ankle_roll_link_collision" name="right_ankle_roll_link_collision_0" pos="0 0 0" />
+                  <inertial mass="0.62084443" pos="0.034815173 -2.3667619e-06 -0.041481307" fullinertia="0.00041210456 0.0015320701 0.0016206566 -1.0955342e-08 3.7234758e-05 -3.3077682e-08" />
+                  <joint name="right_ankle_roll_joint" class="QC060-200-R020-RE" type="hinge" axis="1 0 0" range="-0.5236 0.5236" limited="true" actuatorfrclimited="true" actuatorfrcrange="-47.277 47.277" />
+                  <geom class="visual" type="mesh" mesh="right_ankle_roll_link_mat_02" material="mat_02" />
+                  <geom class="visual" type="mesh" mesh="right_ankle_roll_link_mat_06" material="mat_06" />
+                  <geom class="visual" type="mesh" mesh="right_ankle_roll_link_mat_08" material="mat_08" />
+                </body>
+                <geom class="visual" type="mesh" mesh="right_ankle_pitch_link_mat_01" material="mat_01" />
+                <geom class="visual" type="mesh" mesh="right_ankle_pitch_link_mat_02" material="mat_02" />
+                <geom class="visual" type="mesh" mesh="right_ankle_pitch_link_mat_06" material="mat_06" />
+                <geom class="visual" type="mesh" mesh="right_ankle_pitch_link_mat_14" material="mat_14" />
+              </body>
+              <geom class="visual" type="mesh" mesh="right_knee_link_mat_01" material="mat_01" />
+              <geom class="visual" type="mesh" mesh="right_knee_link_mat_02" material="mat_02" />
+              <geom class="visual" type="mesh" mesh="right_knee_link_mat_06" material="mat_06" />
+            </body>
+            <geom class="visual" type="mesh" mesh="right_hip_yaw_link_mat_01" material="mat_01" />
+            <geom class="visual" type="mesh" mesh="right_hip_yaw_link_mat_02" material="mat_02" />
+            <geom class="visual" type="mesh" mesh="right_hip_yaw_link_mat_06" material="mat_06" />
+            <geom class="visual" type="mesh" mesh="right_hip_yaw_link_mat_07" material="mat_07" />
+          </body>
+          <geom class="visual" type="mesh" mesh="right_hip_roll_link_mat_01" material="mat_01" />
+          <geom class="visual" type="mesh" mesh="right_hip_roll_link_mat_02" material="mat_02" />
+          <geom class="visual" type="mesh" mesh="right_hip_roll_link_mat_06" material="mat_06" />
+          <geom class="visual" type="mesh" mesh="right_hip_roll_link_mat_07" material="mat_07" />
+        </body>
+        <geom class="visual" type="mesh" mesh="right_hip_pitch_link_mat_01" material="mat_01" />
+        <geom class="visual" type="mesh" mesh="right_hip_pitch_link_mat_02" material="mat_02" />
+        <geom class="visual" type="mesh" mesh="right_hip_pitch_link_mat_06" material="mat_06" />
+        <geom class="visual" type="mesh" mesh="right_hip_pitch_link_mat_07" material="mat_07" />
+      </body>
+      <body name="torso_link" pos="0 0 0">
+        <geom class="collision" type="mesh" mesh="torso_link_collision" name="torso_link_collision_0" pos="0 0 0" />
+        <geom class="collision" type="box" name="torso_neck_collision" pos="-0.031 0 0.415" size="0.03125 0.05 0.054" />
+        <inertial mass="9.2036394" pos="-0.010701706 0.0005586036 0.22309596" fullinertia="0.095350195 0.082463957 0.047718245 0.00029199719 0.0063981855 0.00048018716" />
+        <joint name="waist_yaw_joint" class="QC080-240-R020-RE" type="hinge" axis="0 0 1" range="-6.2832 6.2832" limited="true" actuatorfrclimited="true" actuatorfrcrange="-96.864 96.864" />
+        <body name="head_link" pos="-0.02725 0 0.361">
+          <inertial mass="0.74310488" pos="0.0056744824 4.8689195e-06 0.1019189" fullinertia="0.0027662126 0.0029585467 0.0014144135 -2.1105117e-07 -8.3868606e-05 -7.4905304e-08" />
+          <geom class="collision" type="mesh" mesh="head_link_collision" name="head_link_collision_0" pos="0 0 0" />
+          <geom class="visual" type="mesh" mesh="head_link_mat_01" material="mat_01" />
+          <geom class="visual" type="mesh" mesh="head_link_mat_04" material="mat_04" />
+        </body>
+        <body name="left_shoulder_pitch_link" pos="0.0015 0.068 0.319">
+          <inertial mass="0.5959616" pos="-0.003520415 0.075258207 3.7174125e-06" fullinertia="0.00034360027 0.0003108203 0.00035929277 8.3175725e-06 2.0817425e-07 -7.1579636e-08" />
+          <joint name="left_shoulder_pitch_joint" class="QC060-200-R020-RE" type="hinge" axis="0 1 0" range="-3.1416 3.1416" limited="true" actuatorfrclimited="true" actuatorfrcrange="-47.277 47.277" />
+          <body name="left_shoulder_roll_link" pos="-0.006 0.079 0">
+            <inertial mass="0.75965567" pos="0.0016103345 2.0533525e-06 -0.063380768" fullinertia="0.00074976806 0.00092636013 0.00052024262 -8.7043887e-09 -7.2326054e-05 -1.2352202e-08" />
+            <joint name="left_shoulder_roll_joint" class="QC060-200-R020-RE" type="hinge" axis="1 0 0" range="0 3.1416" limited="true" actuatorfrclimited="true" actuatorfrcrange="-47.277 47.277" />
+            <geom class="collision" type="mesh" mesh="left_shoulder_roll_link_collision" name="left_shoulder_roll_link_collision_0" pos="0 0 0" />
+            <body name="left_shoulder_yaw_link" pos="0.001 0 -0.0697">
+              <inertial mass="0.71292858" pos="0.011745776 -0.0062592923 -0.10456097" fullinertia="0.00079760447 0.00080557219 0.00042693245 2.8908297e-05 0.00012048553 -5.7552923e-05" />
+              <joint name="left_shoulder_yaw_joint" class="QC060-200-R020-RE" type="hinge" axis="0 0 1" range="-3.1416 3.1416" limited="true" actuatorfrclimited="true" actuatorfrcrange="-47.277 47.277" />
+              <geom class="collision" type="mesh" mesh="left_shoulder_yaw_link_collision" name="left_shoulder_yaw_link_collision_0" pos="0 0 0" />
+              <body name="left_elbow_link" pos="0.016000143976 -0.007999683657 -0.117300003">
+                <inertial mass="0.6697392" pos="0.065041086 0.0057432134 -2.8979284e-06" fullinertia="0.00037608775 0.00062021202 0.00069145188 0.00012931045 -4.6119626e-08 -7.8794311e-08" />
+                <joint name="left_elbow_joint" class="QC060-200-R020-RE" type="hinge" axis="0 1 0" range="-0.7854 2.1817" limited="true" actuatorfrclimited="true" actuatorfrcrange="-47.277 47.277" />
+                <geom class="collision" type="mesh" mesh="left_elbow_link_collision" name="left_elbow_link_collision_0" pos="0 0 0" />
+                <body name="left_wrist_roll_rubber_hand" pos="0.069699980173 0.001001376128 -1.2364e-08">
+                  <inertial mass="0.34115782" pos="0.15247036 0.0021898037 0.0044745259" fullinertia="0.00018525389 0.0018665363 0.0017993293 6.017608e-05 -3.076885e-05 1.8680667e-06" />
+                  <joint name="left_wrist_roll_joint" class="QC060-200-R020-RE" type="hinge" axis="1 0 0" range="-3.1416 3.1416" limited="true" actuatorfrclimited="true" actuatorfrcrange="-47.277 47.277" />
+                  <geom class="collision" type="mesh" mesh="left_wrist_roll_rubber_hand_collision" name="left_wrist_roll_rubber_hand_collision_0" pos="0 0 0" />
+                  <geom class="collision" type="mesh" mesh="left_wrist_roll_forearm_collision" name="left_wrist_roll_forearm_collision" pos="0 0 0" />
+                  <geom class="visual" type="mesh" mesh="left_wrist_roll_rubber_hand_mat_01" material="mat_01" />
+                  <geom class="visual" type="mesh" mesh="left_wrist_roll_rubber_hand_mat_06" material="mat_06" />
+                  <geom class="visual" type="mesh" mesh="left_wrist_roll_rubber_hand_mat_07" material="mat_07" />
+                  <geom class="visual" type="mesh" mesh="left_wrist_roll_rubber_hand_mat_08" material="mat_08" />
+                </body>
+                <geom class="visual" type="mesh" mesh="left_elbow_link_mat_01" material="mat_01" />
+                <geom class="visual" type="mesh" mesh="left_elbow_link_mat_06" material="mat_06" />
+                <geom class="visual" type="mesh" mesh="left_elbow_link_mat_07" material="mat_07" />
+              </body>
+              <geom class="visual" type="mesh" mesh="left_shoulder_yaw_link_mat_01" material="mat_01" />
+              <geom class="visual" type="mesh" mesh="left_shoulder_yaw_link_mat_02" material="mat_02" />
+              <geom class="visual" type="mesh" mesh="left_shoulder_yaw_link_mat_06" material="mat_06" />
+              <geom class="visual" type="mesh" mesh="left_shoulder_yaw_link_mat_07" material="mat_07" />
+            </body>
+            <geom class="visual" type="mesh" mesh="left_shoulder_roll_link_mat_01" material="mat_01" />
+            <geom class="visual" type="mesh" mesh="left_shoulder_roll_link_mat_06" material="mat_06" />
+            <geom class="visual" type="mesh" mesh="left_shoulder_roll_link_mat_07" material="mat_07" />
+          </body>
+          <geom class="visual" type="mesh" mesh="left_shoulder_pitch_link_mat_01" material="mat_01" />
+          <geom class="visual" type="mesh" mesh="left_shoulder_pitch_link_mat_02" material="mat_02" />
+          <geom class="visual" type="mesh" mesh="left_shoulder_pitch_link_mat_06" material="mat_06" />
+          <geom class="visual" type="mesh" mesh="left_shoulder_pitch_link_mat_07" material="mat_07" />
+        </body>
+        <body name="right_shoulder_pitch_link" pos="0.0015 -0.068 0.319">
+          <inertial mass="0.5959616" pos="-0.0035203962 -0.075334443 3.3119072e-06" fullinertia="0.00034393601 0.00031082072 0.00035962635 -9.2078789e-06 -3.6686829e-07 0" />
+          <joint name="right_shoulder_pitch_joint" class="QC060-200-R020-RE" type="hinge" axis="0 1 0" range="-3.1416 3.1416" limited="true" actuatorfrclimited="true" actuatorfrcrange="-47.277 47.277" />
+          <body name="right_shoulder_roll_link" pos="-0.006 -0.079 0">
+            <inertial mass="0.75965567" pos="0.0016100232 2.0146943e-06 -0.063380768" fullinertia="0.00074976928 0.00092636066 0.00052024436 -9.024947e-09 -7.2328966e-05 -1.1842937e-08" />
+            <joint name="right_shoulder_roll_joint" class="QC060-200-R020-RE" type="hinge" axis="1 0 0" range="-3.1416 0" limited="true" actuatorfrclimited="true" actuatorfrcrange="-47.277 47.277" />
+            <geom class="collision" type="mesh" mesh="right_shoulder_roll_link_collision" name="right_shoulder_roll_link_collision_0" pos="0 0 0" />
+            <body name="right_shoulder_yaw_link" pos="0.001 0 -0.0697">
+              <inertial mass="0.71287365" pos="0.01174194 0.0062593779 -0.10456229" fullinertia="0.00079744168 0.00080571764 0.00042695162 -2.9028506e-05 0.00012065023 5.7577461e-05" />
+              <joint name="right_shoulder_yaw_joint" class="QC060-200-R020-RE" type="hinge" axis="0 0 1" range="-3.1416 3.1416" limited="true" actuatorfrclimited="true" actuatorfrcrange="-47.277 47.277" />
+              <geom class="collision" type="mesh" mesh="right_shoulder_yaw_link_collision" name="right_shoulder_yaw_link_collision_0" pos="0 0 0" />
+              <body name="right_elbow_link" pos="0.016 0.008 -0.1173">
+                <inertial mass="0.6697392" pos="0.065041199 -0.0057419295 2.8860272e-06" fullinertia="0.00037609286 0.00062020691 0.00069145188 -0.00012931527 4.6178909e-08 -7.8769536e-08" />
+                <joint name="right_elbow_joint" class="QC060-200-R020-RE" type="hinge" axis="0 1 0" range="-0.7854 2.1817" limited="true" actuatorfrclimited="true" actuatorfrcrange="-47.277 47.277" />
+                <geom class="collision" type="mesh" mesh="right_elbow_link_collision" name="right_elbow_link_collision_0" pos="0 0 0" />
+                <body name="right_wrist_roll_rubber_hand" pos="0.0697 -0.001 0">
+                  <inertial mass="0.34115784" pos="0.1524833 -0.0021415619 0.0022141907" fullinertia="0.00018500974 0.001865482 0.001798435 -6.0268951e-05 -2.6603414e-05 -1.8328947e-06" />
+                  <joint name="right_wrist_roll_joint" class="QC060-200-R020-RE" type="hinge" axis="1 0 0" range="-3.1416 3.1416" limited="true" actuatorfrclimited="true" actuatorfrcrange="-47.277 47.277" />
+                  <geom class="collision" type="mesh" mesh="right_wrist_roll_rubber_hand_collision" name="right_wrist_roll_rubber_hand_collision_0" pos="0 0 0" />
+                  <geom class="collision" type="mesh" mesh="right_wrist_roll_forearm_collision" name="right_wrist_roll_forearm_collision" pos="0 0 0" />
+                  <geom class="visual" type="mesh" mesh="right_wrist_roll_rubber_hand_mat_01" material="mat_01" />
+                  <geom class="visual" type="mesh" mesh="right_wrist_roll_rubber_hand_mat_06" material="mat_06" />
+                  <geom class="visual" type="mesh" mesh="right_wrist_roll_rubber_hand_mat_07" material="mat_07" />
+                  <geom class="visual" type="mesh" mesh="right_wrist_roll_rubber_hand_mat_08" material="mat_08" />
+                </body>
+                <geom class="visual" type="mesh" mesh="right_elbow_link_mat_01" material="mat_01" />
+                <geom class="visual" type="mesh" mesh="right_elbow_link_mat_06" material="mat_06" />
+                <geom class="visual" type="mesh" mesh="right_elbow_link_mat_07" material="mat_07" />
+              </body>
+              <geom class="visual" type="mesh" mesh="right_shoulder_yaw_link_mat_01" material="mat_01" />
+              <geom class="visual" type="mesh" mesh="right_shoulder_yaw_link_mat_02" material="mat_02" />
+              <geom class="visual" type="mesh" mesh="right_shoulder_yaw_link_mat_06" material="mat_06" />
+              <geom class="visual" type="mesh" mesh="right_shoulder_yaw_link_mat_07" material="mat_07" />
+            </body>
+            <geom class="visual" type="mesh" mesh="right_shoulder_roll_link_mat_01" material="mat_01" />
+            <geom class="visual" type="mesh" mesh="right_shoulder_roll_link_mat_06" material="mat_06" />
+            <geom class="visual" type="mesh" mesh="right_shoulder_roll_link_mat_07" material="mat_07" />
+          </body>
+          <geom class="visual" type="mesh" mesh="right_shoulder_pitch_link_mat_01" material="mat_01" />
+          <geom class="visual" type="mesh" mesh="right_shoulder_pitch_link_mat_02" material="mat_02" />
+          <geom class="visual" type="mesh" mesh="right_shoulder_pitch_link_mat_06" material="mat_06" />
+          <geom class="visual" type="mesh" mesh="right_shoulder_pitch_link_mat_07" material="mat_07" />
+        </body>
+        <geom class="visual" type="mesh" mesh="torso_link_mat_00" material="mat_00" />
+        <geom class="visual" type="mesh" mesh="torso_link_mat_01" material="mat_01" />
+        <geom class="visual" type="mesh" mesh="torso_link_mat_02" material="mat_02" />
+        <geom class="visual" type="mesh" mesh="torso_link_mat_06" material="mat_06" />
+        <geom class="visual" type="mesh" mesh="torso_link_mat_07" material="mat_07" />
+        <geom class="visual" type="mesh" mesh="torso_link_mat_16" material="mat_16" />
+        <geom class="visual" type="mesh" mesh="torso_link_mat_17" material="mat_17" />
+      </body>
+      <geom class="visual" type="mesh" mesh="pelvis_mat_01" material="mat_01" />
+      <geom class="visual" type="mesh" mesh="pelvis_mat_06" material="mat_06" />
+      <geom class="visual" type="mesh" mesh="pelvis_mat_07" material="mat_07" />
+    </body>
+  </worldbody>
+  <actuator>
+    <motor name="left_hip_pitch_joint_motor" joint="left_hip_pitch_joint" class="QC080-240-R020-RE" />
+    <motor name="left_hip_roll_joint_motor" joint="left_hip_roll_joint" class="QC080-240-R020-RE" />
+    <motor name="left_hip_yaw_joint_motor" joint="left_hip_yaw_joint" class="QC080-240-R020-RE" />
+    <motor name="left_knee_joint_motor" joint="left_knee_joint" class="QC080-240-R020-RE" />
+    <motor name="left_ankle_pitch_joint_motor" joint="left_ankle_pitch_joint" class="QC080-240-R020-RE" />
+    <motor name="left_ankle_roll_joint_motor" joint="left_ankle_roll_joint" class="QC060-200-R020-RE" />
+    <motor name="right_hip_pitch_joint_motor" joint="right_hip_pitch_joint" class="QC080-240-R020-RE" />
+    <motor name="right_hip_roll_joint_motor" joint="right_hip_roll_joint" class="QC080-240-R020-RE" />
+    <motor name="right_hip_yaw_joint_motor" joint="right_hip_yaw_joint" class="QC080-240-R020-RE" />
+    <motor name="right_knee_joint_motor" joint="right_knee_joint" class="QC080-240-R020-RE" />
+    <motor name="right_ankle_pitch_joint_motor" joint="right_ankle_pitch_joint" class="QC080-240-R020-RE" />
+    <motor name="right_ankle_roll_joint_motor" joint="right_ankle_roll_joint" class="QC060-200-R020-RE" />
+    <motor name="waist_yaw_joint_motor" joint="waist_yaw_joint" class="QC080-240-R020-RE" />
+    <motor name="left_shoulder_pitch_joint_motor" joint="left_shoulder_pitch_joint" class="QC060-200-R020-RE" />
+    <motor name="left_shoulder_roll_joint_motor" joint="left_shoulder_roll_joint" class="QC060-200-R020-RE" />
+    <motor name="left_shoulder_yaw_joint_motor" joint="left_shoulder_yaw_joint" class="QC060-200-R020-RE" />
+    <motor name="left_elbow_joint_motor" joint="left_elbow_joint" class="QC060-200-R020-RE" />
+    <motor name="left_wrist_roll_joint_motor" joint="left_wrist_roll_joint" class="QC060-200-R020-RE" />
+    <motor name="right_shoulder_pitch_joint_motor" joint="right_shoulder_pitch_joint" class="QC060-200-R020-RE" />
+    <motor name="right_shoulder_roll_joint_motor" joint="right_shoulder_roll_joint" class="QC060-200-R020-RE" />
+    <motor name="right_shoulder_yaw_joint_motor" joint="right_shoulder_yaw_joint" class="QC060-200-R020-RE" />
+    <motor name="right_elbow_joint_motor" joint="right_elbow_joint" class="QC060-200-R020-RE" />
+    <motor name="right_wrist_roll_joint_motor" joint="right_wrist_roll_joint" class="QC060-200-R020-RE" />
+  </actuator>
+  <sensor>
+    <framequat name="imu_quat" objtype="site" objname="imu" />
+    <gyro name="imu_gyro" site="imu" />
+    <accelerometer name="imu_acc" site="imu" />
+  </sensor>
+  <keyframe>
+    <key name="home" qpos="0 0 0.7955 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" />
+  </keyframe>
+</mujoco>
