@@ -534,7 +534,9 @@ RootConfig::PolicyBehavior RootConfig::read_policy_behavior(
     for (auto [key, value] : {
         std::pair<const char *, double *>{"entry_max_joint_speed", &behavior.entry_max_joint_speed},
         {"entry_max_angular_speed", &behavior.entry_max_angular_speed},
-        {"entry_max_command", &behavior.entry_max_command}})
+        {"entry_max_command", &behavior.entry_max_command},
+        {"startup_seconds", &behavior.startup_seconds},
+        {"mode_transition_seconds", &behavior.mode_transition_seconds}})
     {
       *value = read_optional_positive(behavior_node, key, *value, path);
     }

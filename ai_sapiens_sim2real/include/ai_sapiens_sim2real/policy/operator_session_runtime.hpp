@@ -44,6 +44,11 @@ namespace ai_sapiens_sim2real
  * entry (A+B+X+Y emergency stop or recalibration ends the state), and the policy's
  * live input must stay available (CycloHumanObservation: three seconds). Either
  * loss requests on_loss (Velocity) once and holds the last target meanwhile.
+ *
+ * Entry and the operator's IDLE <-> POSE use the WBC teleop states' initial_offset:
+ * the live policy target plus the difference it had to the previous posture (the
+ * measured one at entry, the last target at a switch), decaying linearly to zero
+ * over startup_seconds / mode_transition_seconds of policy steps.
  */
 class OperatorSessionRuntime final : public PolicyRuntimeBase
 {
@@ -51,7 +56,8 @@ public:
   OperatorSessionRuntime(
     rclcpp::Node::SharedPtr node, std::string name, std::string on_loss,
     const TeleopSourceInput * source, SharedControlData * data,
-    PolicyRuntime * inner);
+    PolicyRuntime * inner, double startup_seconds = 3.0,
+    double mode_transition_seconds = 2.0);
 
   // Run the policy split at its latent (Cyclo-BFM) and publish each step's z32 on
   // `topic` as WbcLatent: the RT step copies 32 values, the 20 ms timer publishes.
@@ -65,7 +71,7 @@ public:
   {
     inner_->set_active_behavior(state, behavior);
   }
-  const JointCommand & target_command() const override {return inner_->target_command();}
+  const JointCommand & target_command() const override {return target_;}
   const std::vector<size_t> & controlled_joints() const override
   {
     return inner_->controlled_joints();
@@ -83,6 +89,17 @@ private:
   uint32_t entry_calibration_id_{0};
   bool requested_{false};
   std::atomic<const char *> pending_loss_{nullptr};
+
+  // initial_offset (entry, IDLE <-> POSE)
+  void start_offset(const std::vector<float> & from, double seconds);
+  JointCommand target_;
+  std::vector<float> entry_posture_, offset_;
+  size_t offset_steps_{0}, offset_total_{0};
+  size_t startup_steps_, transition_steps_;
+  bool first_target_{true};
+  bool was_pose_{false};
+  double step_dt_{0.02};
+  SharedControlData * data_;
 
   struct LatentRow
   {

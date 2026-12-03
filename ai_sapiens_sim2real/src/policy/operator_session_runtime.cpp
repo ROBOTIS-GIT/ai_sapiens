@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <string>
 #include <utility>
 
@@ -24,10 +25,26 @@ namespace ai_sapiens_sim2real
 
 OperatorSessionRuntime::OperatorSessionRuntime(
   rclcpp::Node::SharedPtr node, std::string name, std::string on_loss,
-  const TeleopSourceInput * source, SharedControlData * data, PolicyRuntime * inner)
+  const TeleopSourceInput * source, SharedControlData * data, PolicyRuntime * inner,
+  double startup_seconds, double mode_transition_seconds)
 : node_(std::move(node)), name_(std::move(name)), on_loss_(std::move(on_loss)),
-  source_(source), requests_(&data->requests), inner_(inner)
+  source_(source), requests_(&data->requests), inner_(inner),
+  startup_steps_(static_cast<size_t>(std::round(startup_seconds / 0.02))),
+  transition_steps_(static_cast<size_t>(std::round(mode_transition_seconds / 0.02))),
+  data_(data)
 {
+  const size_t n = inner_->controlled_joints().size();
+  target_.resize(n);
+  entry_posture_.resize(n);
+  offset_.resize(n);
+}
+
+void OperatorSessionRuntime::start_offset(const std::vector<float> & from, double /*unused*/)
+{
+  for (size_t i = 0; i < offset_.size(); ++i) {
+    offset_[i] = from[i] - inner_->target_command().position[i];
+  }
+  offset_steps_ = 0;
 }
 
 void OperatorSessionRuntime::enable_latent(
@@ -48,6 +65,14 @@ void OperatorSessionRuntime::enter()
   requested_ = false;
   entry_calibration_id_ = source_->calibration_id;
   inner_->enter();
+  const auto & joints = inner_->controlled_joints();
+  for (size_t i = 0; i < joints.size(); ++i) {
+    entry_posture_[i] = data_->sensors.joint_pos[joints[i]];
+  }
+  target_ = inner_->target_command();
+  first_target_ = true;
+  was_pose_ = source_->mode == TeleopSourceMode::Pose;
+  offset_steps_ = offset_total_ = 0;
 }
 
 const char * OperatorSessionRuntime::session_loss() const
@@ -79,6 +104,26 @@ PolicyUpdateResult OperatorSessionRuntime::update(const rclcpp::Duration & perio
     return PolicyUpdateResult::TargetUnavailable;
   }
   const auto result = inner_->update(period);
+  if (result == PolicyUpdateResult::TargetReady) {
+    const bool pose = source_->mode == TeleopSourceMode::Pose;
+    if (first_target_) {
+      start_offset(entry_posture_, 0.0);      // entry: from the measured posture
+      offset_total_ = startup_steps_;
+      first_target_ = false;
+    } else if (pose != was_pose_) {
+      start_offset(target_.position, 0.0);    // IDLE <-> POSE: from the last target
+      offset_total_ = transition_steps_;
+    }
+    was_pose_ = pose;
+    target_ = inner_->target_command();
+    if (offset_steps_ < offset_total_) {
+      const float alpha = static_cast<float>(++offset_steps_) /
+        static_cast<float>(offset_total_);
+      for (size_t i = 0; i < offset_.size(); ++i) {
+        target_.position[i] += (1.0f - alpha) * offset_[i];
+      }
+    }
+  }
   if (latent_publisher_ && result == PolicyUpdateResult::TargetReady) {
     const size_t k = written_.load(std::memory_order_relaxed);
     auto & row = rows_[k % kRing];
