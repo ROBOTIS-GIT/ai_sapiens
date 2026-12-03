@@ -32,6 +32,7 @@ const char * wbc_teleop_loss_name(WbcTeleopLoss loss)
     case WbcTeleopLoss::TeleopSourceStale: return "teleop_source_stale";
     case WbcTeleopLoss::TeleopSourceStopped: return "teleop_source_stopped";
     case WbcTeleopLoss::TeleopSourceRecalibrated: return "teleop_source_recalibrated";
+    case WbcTeleopLoss::OperatorIdle: return "operator_idle";
     case WbcTeleopLoss::PolicyFault: return "policy_fault";
   }
   return "unknown";
@@ -132,7 +133,9 @@ void WbcTeleopRuntime::enter()
   // on the new policy before it follows the operator (a direct POSE entry fell).
   pose_request_count_ = reference_ != nullptr ? reference_->count : 0U;
   pose_hold_steps_ = 0;
-  if (teleop_was_pose_ && reference_ != nullptr) {
+  // pose_switch enters on the operator's POSE and follows it at once: the startup
+  // offset alone carries the robot from the measured posture.
+  if (teleop_was_pose_ && reference_ != nullptr && !teleop_->pose_switch) {
     pose_hold_steps_ = static_cast<size_t>(
       std::round(behavior_.pose_entry_hold_seconds / behavior_.policy_dt));
     pending_pose_entry_log_.store(true, std::memory_order_release);
@@ -197,6 +200,9 @@ WbcTeleopLoss WbcTeleopRuntime::check_teleop_source() const
   }
   if (teleop_->calibration_id != entry_calibration_id_) {
     return WbcTeleopLoss::TeleopSourceRecalibrated;
+  }
+  if (teleop_->pose_switch && teleop_->mode == TeleopSourceMode::Idle) {
+    return WbcTeleopLoss::OperatorIdle;
   }
   return WbcTeleopLoss::None;
 }

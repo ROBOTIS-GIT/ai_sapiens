@@ -191,6 +191,9 @@ private:
   void initialize_joint_counts();
   void configure_mode_runtime(const RootConfig & root_config, bool require_api_heartbeat);
   void update_entry_retry_gate();
+  // pose_switch teleop sources: the operator's POSE and the states it switches.
+  bool is_operator_pose() const;
+  bool is_pose_switched_state(const std::string & state_name) const;
   void log_entry_rejection(const StateRequest & request, const PolicyEntryResult & result) const;
   void enter_initial_state();
 
@@ -331,6 +334,7 @@ private:
   std::chrono::steady_clock::time_point state_enter_time_{};
   bool startup_teleop_input_accepted_{false};
   RejectedRequestGate entry_retry_gate_;
+  bool was_operator_pose_{false};
   // API entry fires only on a rising edge of the teleop API request, so entry
   // after boot, a failed attempt, or any manual takeover needs a fresh switch
   // toggle. Starts true so an already-high switch cannot enter API at boot.

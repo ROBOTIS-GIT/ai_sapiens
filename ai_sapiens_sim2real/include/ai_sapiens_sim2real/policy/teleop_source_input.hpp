@@ -51,6 +51,8 @@ struct TeleopSourceInput
   bool is_tracking{false};
   bool is_calibrated{false};
   uint32_t calibration_id{0};
+  // Configuration (TeleopSourceConfig::pose_switch), set before the RT loop starts.
+  bool pose_switch{false};
 };
 
 // One slot per configured teleop source, keyed by name. Created before the RT

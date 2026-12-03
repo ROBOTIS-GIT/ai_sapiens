@@ -161,6 +161,11 @@ teleop_sources:
   pico:
     status_topic: /ai_sapiens/teleop/pico/status
     status_timeout: 0.3
+    # The operator's A+X is the switch: the RC only selects the teleop state, the
+    # robot stays in Velocity until POSE (entry still needs a standing robot) and
+    # returns to Velocity when the operator leaves POSE (A+X or tracking loss).
+    # false: the teleop states hold their own stand while the operator is in IDLE.
+    pose_switch: true
 
 state_behaviors:
   damping:

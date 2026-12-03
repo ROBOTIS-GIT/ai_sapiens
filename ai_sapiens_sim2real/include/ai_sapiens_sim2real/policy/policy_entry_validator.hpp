@@ -44,6 +44,7 @@ enum class EntryRejection
   TeleopSourceNotTracking,
   TeleopSourceNotCalibrated,
   TeleopSourceNotIdle,
+  TeleopSourceNotPose,
   TeleopModelUnavailable,
   TeleopRobotMoving
 };
@@ -87,6 +88,7 @@ inline const char * entry_rejection_name(EntryRejection reason)
     case EntryRejection::TeleopSourceNotTracking: return "teleop_source_not_tracking";
     case EntryRejection::TeleopSourceNotCalibrated: return "teleop_source_not_calibrated";
     case EntryRejection::TeleopSourceNotIdle: return "teleop_source_not_idle";
+    case EntryRejection::TeleopSourceNotPose: return "teleop_source_not_pose";
     case EntryRejection::TeleopModelUnavailable: return "teleop_model_unavailable";
     case EntryRejection::TeleopRobotMoving: return "teleop_robot_moving";
   }
@@ -182,6 +184,11 @@ private:
     }
     if (!teleop.is_calibrated) {
       return EntryRejection::TeleopSourceNotCalibrated;
+    }
+    if (teleop.pose_switch) {
+      // The operator's POSE is the switch: until then the request waits (A+X).
+      return teleop.mode == TeleopSourceMode::Pose ?
+             EntryRejection::None : EntryRejection::TeleopSourceNotPose;
     }
     if (teleop.mode != TeleopSourceMode::Idle &&
       !(allow_pose && teleop.mode == TeleopSourceMode::Pose))

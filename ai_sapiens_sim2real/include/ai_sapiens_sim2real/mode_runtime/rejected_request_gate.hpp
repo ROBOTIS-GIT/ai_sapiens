@@ -31,6 +31,7 @@ class RejectedRequestGate
 public:
   bool blocked() const {return rejected_input_.has_value();}
   void reject(uint16_t input_code) {rejected_input_ = input_code;}
+  void clear() {rejected_input_.reset();}
   void observe(bool available, uint16_t input_code)
   {
     if (available && rejected_input_ && input_code != *rejected_input_) {

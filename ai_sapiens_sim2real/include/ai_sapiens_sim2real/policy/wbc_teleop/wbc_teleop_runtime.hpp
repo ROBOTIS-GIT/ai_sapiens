@@ -41,6 +41,7 @@ enum class WbcTeleopLoss
   TeleopSourceStale,         // the device relay's status stopped
   TeleopSourceStopped,       // the operator ended the session (OFF)
   TeleopSourceRecalibrated,  // a new calibration session started
+  OperatorIdle,              // pose_switch: the operator left POSE
   PolicyFault,               // inference or observation failure
 };
 
