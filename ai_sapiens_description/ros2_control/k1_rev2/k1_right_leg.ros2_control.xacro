@@ -1,7 +1,6 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
-  <xacro:macro name="k1_right_leg_system"
-    params="use_mock_hardware:=^|false mock_sensor_commands:=^|false use_ankle_pitch_homing_offset:=true">
+  <xacro:macro name="k1_right_leg_system" params="use_mock_hardware:=^|false mock_sensor_commands:=^|false">
     <ros2_control name="k1_right_leg" type="system" is_async="true">
       <properties>
         <async scheduling_policy="synchronized" print_warnings="false"/>
@@ -183,9 +182,7 @@
         <param name="ID">35</param>
         <param name="Drive Mode">65</param>
         <param name="Operating Mode">6</param>
-        <xacro:if value="${use_ankle_pitch_homing_offset}">
-          <param name="Homing Offset">-433</param>
-        </xacro:if>
+        <param name="Homing Offset">-433</param>
         <command_interface name="Goal Position"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>

@@ -12,14 +12,13 @@
   <xacro:include filename="$(find ai_sapiens_description)/urdf/k1_rev3/$(arg model).urdf.xacro" />
 
   <xacro:include filename="$(find ai_sapiens_description)/ros2_control/k1_rev3/k1.ros2_control.xacro" />
-  <xacro:include filename="$(find ai_sapiens_description)/ros2_control/k1_rev2/k1_mujoco.ros2_control.xacro" />
-  <xacro:include filename="$(find ai_sapiens_description)/ros2_control/k1_rev2/k1_radiomaster_usb.ros2_control.xacro" />
+  <xacro:include filename="$(find ai_sapiens_description)/ros2_control/k1_rev3/k1_mujoco.ros2_control.xacro" />
+  <xacro:include filename="$(find ai_sapiens_description)/ros2_control/k1_rev3/k1_radiomaster_usb.ros2_control.xacro" />
 
   <xacro:k1/>
 
   <xacro:if value="$(arg sim_mujoco)">
     <xacro:k1_mujoco_system
-      scene_model="k1_rev3"
       viewer="$(arg mujoco_viewer)"
       gantry="$(arg mujoco_gantry)"/>
     <xacro:if value="$(arg radiomaster_usb)">

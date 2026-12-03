@@ -17,6 +17,7 @@
 
 import math
 from pathlib import Path
+import shutil
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
@@ -61,12 +62,17 @@ def test_joint_contract_and_assets():
     ({'use_mock_hardware': 'true'}, None),
     ({'sim_mujoco': 'true', 'mujoco_gantry': 'false'}, 'scene.xml'),
     ({'sim_mujoco': 'true', 'mujoco_gantry': 'true'}, 'scene_gantry.xml'),
+    ({'sim_mujoco': 'true', 'radiomaster_usb': 'true'}, 'scene_gantry.xml'),
 ])
-def test_runtime_entry_point(options, scene):
-    """Load the canonical descriptions through the same Xacro used by launch."""
+def test_runtime_entry_point(options, scene, tmp_path):
+    """Expand the launch Xacro with only rev3 descriptions and controls installed."""
+    package = tmp_path / PACKAGE.name
+    for directory in ('urdf/k1_rev3', 'ros2_control/k1_rev3'):
+        shutil.copytree(PACKAGE / directory, package / directory)
+    entry = package / 'urdf/k1_rev3/k1.urdf.xacro'
     with patch.object(xacro.substitution_args, '_eval_find',
-                      side_effect=lambda name: str(PACKAGE.parent / name)):
-        xml = xacro.process_file(str(URDF.with_suffix('.urdf.xacro')), mappings=options)
+                      side_effect=lambda name: str(tmp_path / name)):
+        xml = xacro.process_file(str(entry), mappings=options.copy())
     runtime = ET.fromstring(xml.toxml())
     standalone = ET.parse(URDF).getroot()
     for tag in ('link', 'joint'):
@@ -75,7 +81,11 @@ def test_runtime_entry_point(options, scene):
         actual = [ET.canonicalize(ET.tostring(e), strip_text=True) for e in runtime.findall(tag)]
         assert actual == expected
     if scene:
-        assert Path(runtime.findtext('.//param[@name="scene_file"]')) == SIM / scene
+        assert Path(runtime.findtext('.//param[@name="scene_file"]')) == (
+            package / 'mujoco/k1_rev3' / scene)
+        assert (SIM / scene).is_file()
+        radio = runtime.find('ros2_control[@name="k1_radiomaster_usb"]')
+        assert (radio is not None) == (options.get('radiomaster_usb') == 'true')
     else:
         assert {p.text for p in runtime.findall('.//hardware/plugin')} == {
             'mock_components/GenericSystem'}
