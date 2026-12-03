@@ -287,6 +287,13 @@ void Sim2RealNode::add_wbc_teleop_inputs()
         input_executor_.subscription_options()),
       false);
   }
+  // Operator-driven ONNX policies (Cyclo-BFM): the same entry gate on their device.
+  for (const auto & behavior : root_config_->policy_behaviors()) {
+    if (!behavior.teleop_source.empty() && behavior.available) {
+      shared_data_->behavior_teleop_sources[behavior.name] =
+        &shared_data_->teleop_sources.at(behavior.teleop_source);
+    }
+  }
 
   // Teleoperation policies: one reference handle per topic, gated by their device.
   for (const auto & behavior : root_config_->wbc_teleop_behaviors()) {

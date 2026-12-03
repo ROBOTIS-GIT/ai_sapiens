@@ -254,7 +254,11 @@ state_behaviors:
       duration: 3.0
     # ramp_seconds: 1.5
     # mode_transition_seconds: 1.0
-    # reference_timeout: 0.2          # POSE needs a reference this fresh, else IDLE (K1: 0.3)
+    # reference_timeout: 0.2          # entering POSE needs a reference this fresh (K1: 0.3)
+    # reference_hold_seconds: 1.0     # in POSE a gap this long holds the last window, then IDLE
+    # entry_max_joint_speed: 0.5      # entry only from a stopped robot (teleop_robot_moving);
+    # entry_max_angular_speed: 0.15   #   reselect the state to retry
+    # entry_max_command: 0.05
     # slew_rates: [23 values, rad/s]  # default: the WBC K1 deployment's
   teleop_morph_mimic:
     kind: wbc_teleop
@@ -279,6 +283,33 @@ loss drops the relay to IDLE and the policy holds the stand. The SONIC math
 matches the GR00T K1 native core and the MorphMimic math its native engine,
 term for term (`test_wbc_teleop`; fixtures from
 `test/data/wbc_teleop/generate_fixtures.py` and `generate_morph_fixtures.py`).
+
+Reference headers carry, in slot 8, how old the newest operator capture already
+was when the relay sent it; sim2real ages the reference from that capture, not
+only from its arrival.
+
+#### Cyclo-BFM: an ONNX policy with an operator device
+
+Cyclo-BFM runs as a `kind: policy` state on the ONNX policy runtime with the
+Cyclo human observation of ola31's `feature-cyclo-wbc` (57a6098,
+`policy/cyclo_wbc/human_observation.*`, `CycloWbc*Command` messages, unmodified but
+for formatting). Its `params/sim2real.yaml` names the observation
+(`observations.cyclo_wbc_human: {schema: cyclo.wbc.smpl24.preview.v2, topic: ...}`);
+the relay sends `CycloWbcPreviewCommand` (ten 50 Hz poses, header stamp = newest
+capture), the window is aged from that capture, a tracking gap holds the last pose
+and three seconds without input request `on_loss`. A `teleop_source` on a policy
+behavior adds the operator session of the WBC teleop states (`OperatorSessionRuntime`):
+the same entry gate, and the end of the session (stale status, OFF / emergency stop,
+recalibration) requests `on_loss` at once. `optional: true` disables the state when
+its asset is not installed.
+
+```yaml
+  teleop_cyclo_bfm:
+    kind: policy
+    asset: teleop/cyclo_bfm          # exported/policy.onnx, params/sim2real.yaml
+    optional: true
+    teleop_source: pico
+```
 
 #### Operator device (`teleop_source`)
 

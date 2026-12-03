@@ -13,6 +13,9 @@ find_package(std_msgs REQUIRED)
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/ApiHeartbeat.msg"
   "msg/TeleopSourceStatus.msg"
+  "msg/CycloWbcHumanCommand.msg"
+  "msg/CycloWbcFullBodyCommand.msg"
+  "msg/CycloWbcPreviewCommand.msg"
   "msg/JointImpedanceCommand.msg"
   "msg/KeyboardInput.msg"
   "msg/ModeStatus.msg"

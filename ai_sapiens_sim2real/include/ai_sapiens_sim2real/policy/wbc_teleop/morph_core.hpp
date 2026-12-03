@@ -70,10 +70,13 @@ struct MorphContract
   float action_clip{20.0f};
   int epoch{0};
   std::filesystem::path model_path;
+  std::string model_sha256;  // human_packed.onnx, as manifest.json freezes it
 };
 
 // Reads and validates a MorphMimic release folder; throws on any mismatch.
 MorphContract load_morph_contract(const std::filesystem::path & model_dir);
+// Lower-case hex SHA-256 of a file.
+std::string file_sha256(const std::filesystem::path & path);
 
 /**
  * @brief MorphMimic observation and action math.

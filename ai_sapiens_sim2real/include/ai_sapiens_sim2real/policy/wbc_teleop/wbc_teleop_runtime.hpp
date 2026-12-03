@@ -159,6 +159,10 @@ private:
   std::atomic<bool> pending_checkpoint_mismatch_{false};
   std::atomic<float> last_inference_ms_{0.0f};
   std::atomic<float> max_inference_ms_{0.0f};
+  // POSE reference gaps held on the last window (reference_hold_seconds).
+  bool in_gap_{false};
+  std::atomic<int> gaps_held_{0};
+  std::atomic<float> max_reference_age_ms_{0.0f};
   std::atomic<size_t> steps_since_flush_{0};
   // flush_diagnostics() only (non-RT).
   size_t policy_steps_since_log_{0};

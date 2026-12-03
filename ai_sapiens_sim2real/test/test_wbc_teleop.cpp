@@ -31,7 +31,6 @@
 #include "ai_sapiens_sim2real/config/root_config.hpp"
 #include "ai_sapiens_sim2real/policy/policy_entry_validator.hpp"
 #include "ai_sapiens_sim2real/policy/onnx_inference.hpp"
-#include "ai_sapiens_sim2real/policy/wbc_teleop/bfm_core.hpp"
 #include "ai_sapiens_sim2real/policy/wbc_teleop/morph_core.hpp"
 #include "ai_sapiens_sim2real/policy/wbc_teleop/sonic_core.hpp"
 #include "ai_sapiens_sim2real/policy/wbc_teleop/wbc_teleop_runtime.hpp"
@@ -117,7 +116,6 @@ selectors:
     table:
       203: MimicTeleop
       204: MimicTeleopMorph
-      205: MimicTeleopBfm
 authority:
   teleop_overrides_cmd_vel: true
   api_entry:
@@ -162,9 +160,6 @@ state_machine:
     MimicTeleopMorph:
       parent: Mimic
       run: teleop_morph
-    MimicTeleopBfm:
-      parent: Mimic
-      run: teleop_bfm
 teleop_sources:
   pico:
     status_topic: /test/pico/status
@@ -199,19 +194,7 @@ state_behaviors:
     policy_action_transition:
       enabled: true
       duration: 0.04
-  teleop_bfm:
-    kind: wbc_teleop
-    model: bfm
-    asset: bfm
-    reference_topic: /test/bfm_reference
-    teleop_source: pico
-    ramp_seconds: 0.0
-    startup: initial_offset
-    startup_seconds: 0.1
-    enforce_effort_limit: false
-    policy_action_transition:
-      enabled: true
-      duration: 0.02
+
   teleop_wbc:
     kind: wbc_teleop
     model: sonic
@@ -265,7 +248,7 @@ public:
     data_.joint_map.controller_joint_names = kJoints;
     data_.resize(23U, 23U);
     auto behavior = load_behavior(overrides, name);
-    morph_ = behavior.model == "morph" || behavior.model == "bfm";  // both: 24 x 7 windows
+    morph_ = behavior.model == "morph";  // 24 x 7 windows
     pico_ = &data_.add_teleop_source_input("pico");
     pico_->is_status_fresh = true;
     pico_->mode = TeleopSourceMode::Idle;
@@ -547,6 +530,40 @@ TEST(WbcTeleopRuntime, RunsThePolicyAtFiftyHertzWithRampAndModeCrossfade)
   EXPECT_TRUE(fixture.data_.requests.state_name.empty());
 }
 
+TEST(WbcTeleopRuntime, HoldsPoseThroughAShortReferenceGap)
+{
+  // In POSE a gap shorter than reference_hold_seconds (1 s) keeps POSE on the last
+  // window; a longer one falls back to the stand. The robot log showed 0.3-0.7 s
+  // gaps flipping IDLE <-> POSE, each restarting the 2 s transition.
+  RuntimeFixture fixture;
+  fixture.runtime_->enter();
+  ASSERT_EQ(fixture.tick(), PolicyUpdateResult::TargetReady);
+  fixture.pico_->mode = TeleopSourceMode::Pose;  // A+X; POSE uses references after it
+  EXPECT_EQ(fixture.tick(0.02), PolicyUpdateResult::TargetReady);
+  fixture.push_reference();
+  EXPECT_EQ(fixture.tick(0.02), PolicyUpdateResult::TargetReady);
+  testing::internal::CaptureStderr();
+  fixture.runtime_->flush_diagnostics();
+  auto log = testing::internal::GetCapturedStderr();
+  ASSERT_NE(log.find("reference mode -> POSE"), std::string::npos) << log;
+
+  fixture.reference_->received_at -= std::chrono::milliseconds(600);  // a 0.6 s gap
+  for (int i = 0; i < 3; ++i) {
+    EXPECT_EQ(fixture.tick(0.02), PolicyUpdateResult::TargetReady);
+  }
+  testing::internal::CaptureStderr();
+  fixture.runtime_->flush_diagnostics();
+  log = testing::internal::GetCapturedStderr();
+  EXPECT_EQ(log.find("reference mode -> IDLE"), std::string::npos) << log;
+
+  fixture.reference_->received_at -= std::chrono::milliseconds(800);  // 1.4 s: the stand
+  EXPECT_EQ(fixture.tick(0.02), PolicyUpdateResult::TargetReady);
+  testing::internal::CaptureStderr();
+  fixture.runtime_->flush_diagnostics();
+  log = testing::internal::GetCapturedStderr();
+  EXPECT_NE(log.find("reference mode -> IDLE"), std::string::npos) << log;
+}
+
 TEST(WbcTeleopRuntime, EndOfTheOperatorSessionRequestsOnLoss)
 {
   for (const auto & end : {0, 1, 2}) {
@@ -803,124 +820,6 @@ TEST(WbcTeleopRuntime, RunsWithAnInitialOffsetModeTransition)
 TEST(WbcTeleopConfig, RejectsAnUnknownModeTransition)
 {
   EXPECT_THROW(RuntimeFixture("    mode_transition: snap\n"), std::runtime_error);
-}
-
-TEST(WbcTeleopBfm, LoadsTheExportAndRunsIdleAndPose)
-{
-  // Stub graphs with the export's names and shapes (test/data/wbc_teleop/bfm): the
-  // contract, the split encoder -> decoder path and the K1 decode all run.
-  RuntimeFixture fixture("", "teleop_bfm");
-  const auto contract = core::load_bfm_contract(kData / "bfm");
-  EXPECT_FLOAT_EQ(contract.joints.kp[0], 76.5f);
-  EXPECT_FLOAT_EQ(contract.joints.kp[5], 22.3f);  // ankle roll
-  EXPECT_DOUBLE_EQ(contract.scale[13], 0.53);
-  EXPECT_EQ(contract.joints.joint_names[contract.waist], "waist_yaw_joint");
-  fixture.runtime_->enter();
-  ASSERT_EQ(fixture.tick(), PolicyUpdateResult::TargetReady);  // IDLE: the stand window
-  fixture.pico_->mode = TeleopSourceMode::Pose;
-  for (int i = 0; i < 4; ++i) {
-    fixture.push_reference();
-    EXPECT_EQ(fixture.tick(0.02), PolicyUpdateResult::TargetReady);
-  }
-  testing::internal::CaptureStderr();
-  fixture.runtime_->flush_diagnostics();
-  const auto log = testing::internal::GetCapturedStderr();
-  EXPECT_NE(log.find("reference mode -> POSE"), std::string::npos) << log;
-  EXPECT_TRUE(fixture.data_.requests.state_name.empty());
-}
-
-TEST(WbcTeleopBfm, BuildsTheHcObservationLayout)
-{
-  const auto contract = core::load_bfm_contract(kData / "bfm");
-  core::BfmCore bfm(contract);
-  core::RobotState robot;
-  for (size_t j = 0; j < core::kTeleopJoints; ++j) {
-    robot.q[j] = static_cast<float>(contract.nominal[j]) + 0.01f * static_cast<float>(j);
-    robot.v[j] = -0.02f * static_cast<float>(j);
-  }
-  robot.gyro = {0.1f, 0.2f, 0.3f};
-  std::vector<float> input(core::kBfmInput);
-  bfm.reset();
-  bfm.build_input(robot, nullptr, 0, input.data());
-  // Ten copies of the first frame: q - default, qdot, gyro, gravity, zero last action.
-  for (size_t f = 0; f < 10; ++f) {
-    const float * frame = input.data() + f * core::kBfmFrame;
-    EXPECT_NEAR(frame[3], 0.03f, 1e-6f);
-    EXPECT_NEAR(frame[23 + 3], -0.06f, 1e-6f);
-    EXPECT_FLOAT_EQ(frame[46 + 2], 0.3f);
-    EXPECT_FLOAT_EQ(frame[49 + 2], -1.0f);  // level base: gravity (0, 0, -1)
-    EXPECT_FLOAT_EQ(frame[52], 0.0f);
-  }
-  // IDLE window: the skeleton's stand pose, ten times.
-  EXPECT_FLOAT_EQ(input[core::kBfmHistory + 2], contract.stand[2]);
-  EXPECT_FLOAT_EQ(input[core::kBfmHistory + 9 * core::kBfmHumanFrame + 3], contract.stand[3]);
-  // Torso: unit quaternion; the stand pelvis faces the robot's heading (yaw 0).
-  const float * torso = input.data() + core::kBfmTorsoOffset;
-  EXPECT_NEAR(torso[0] * torso[0] + torso[1] * torso[1] + torso[2] * torso[2] + torso[3] * torso[3],
-    1.0f, 1e-5f);
-
-  // A POSE window two frames old repeats its newest frame twice at the end.
-  std::vector<float> window(core::kBfmWindow);
-  for (size_t k = 0; k < 10; ++k) {
-    for (size_t j = 0; j < 24; ++j) {
-      float * joint = window.data() + k * core::kBfmHumanFrame + 7 * j;
-      joint[0] = static_cast<float>(k);
-      joint[3] = 1.0f;
-    }
-  }
-  bfm.new_epoch();
-  bfm.build_input(robot, window.data(), 2, input.data());
-  EXPECT_FLOAT_EQ(input[core::kBfmHistory], 2.0f);
-  EXPECT_FLOAT_EQ(input[core::kBfmHistory + 7 * core::kBfmHumanFrame], 9.0f);
-  EXPECT_FLOAT_EQ(input[core::kBfmHistory + 9 * core::kBfmHumanFrame], 9.0f);
-  // The history advanced by one frame.
-  std::array<float, 23> action{};
-  action.fill(1.0f);
-  std::array<float, 23> target{};
-  bfm.decode(action.data(), 1.0, target.data());
-  EXPECT_NEAR(target[0], contract.nominal[0] + 0.317, 1e-5);
-  bfm.build_input(robot, window.data(), 0, input.data());
-  EXPECT_FLOAT_EQ(input[9 * core::kBfmFrame + 52], 1.0f);  // newest frame: last action
-  EXPECT_FLOAT_EQ(input[8 * core::kBfmFrame + 52], 0.0f);
-}
-
-TEST(WbcTeleopBfm, SplitGraphsMatchThePackedExport)
-{
-  // With the real export (CYCLO_BFM_MODEL_DIR, not in the repository): the encoder ->
-  // decoder split sim2real runs equals the packed policy.onnx on the same input.
-  const char * dir = std::getenv("CYCLO_BFM_MODEL_DIR");
-  if (dir == nullptr) {
-    GTEST_SKIP() << "set CYCLO_BFM_MODEL_DIR to a Cyclo-BFM export with policy.onnx";
-  }
-  const std::filesystem::path model(dir);
-  const auto contract = core::load_bfm_contract(model);
-  core::BfmCore bfm(contract);
-  ai_sapiens_sim2real::OnnxInference packed((model / "policy.onnx").string());
-  ai_sapiens_sim2real::OnnxInference encoder(contract.encoder_path.string());
-  ai_sapiens_sim2real::OnnxInference decoder(contract.decoder_path.string());
-  core::RobotState robot;
-  for (size_t j = 0; j < core::kTeleopJoints; ++j) {
-    robot.q[j] = static_cast<float>(contract.nominal[j]);
-  }
-  std::unordered_map<std::string,
-    std::vector<float>> obs{{"observations", std::vector<float>(core::kBfmInput)}};
-  bfm.reset();
-  for (int step = 0; step < 5; ++step) {
-    bfm.build_input(robot, nullptr, 0, obs["observations"].data());
-    const auto expected = packed.run(obs);
-    auto z_obs = obs;
-    const auto z = encoder.run(z_obs);
-    std::unordered_map<std::string, std::vector<float>> dec{
-      {"bfm_latent32", z},
-      {"proprio_history", std::vector<float>(bfm.history(), bfm.history() + core::kBfmHistory)}};
-    const auto actual = decoder.run(dec);
-    ASSERT_EQ(actual.size(), expected.size());
-    for (size_t j = 0; j < actual.size(); ++j) {
-      EXPECT_NEAR(actual[j], expected[j], 1e-4f) << "step " << step << " joint " << j;
-    }
-    std::array<float, 23> target{};
-    bfm.decode(actual.data(), 1.0, target.data());
-  }
 }
 
 TEST(WbcTeleopRuntime, WarnsWhenEnteredWhileTheRobotMoves)
