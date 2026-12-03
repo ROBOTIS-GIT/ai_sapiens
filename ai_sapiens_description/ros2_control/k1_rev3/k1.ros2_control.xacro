@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="../k1_rev2/k1.ros2_control.xacro" ns="rev2" />
+
+  <xacro:macro name="k1_system" params="use_mock_hardware:=^|false mock_sensor_commands:=^|false">
+    <xacro:rev2.k1_system
+      use_mock_hardware="${use_mock_hardware}"
+      mock_sensor_commands="${mock_sensor_commands}"
+      use_ankle_pitch_homing_offset="false" />
+  </xacro:macro>
+</robot>

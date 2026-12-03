@@ -81,6 +81,25 @@ def test_runtime_entry_point(options, scene):
             'mock_components/GenericSystem'}
 
 
+@pytest.mark.parametrize('model, offsets', [
+    ('k1_rev1', (None, None)),
+    ('k1_rev2', ('433', '-433')),
+    ('k1_rev3', (None, None)),
+])
+def test_ankle_pitch_homing_offsets(model, offsets):
+    """Check the register parameters generated for both physical ankle-pitch motors."""
+    with patch.object(xacro.substitution_args, '_eval_find',
+                      side_effect=lambda name: str(PACKAGE.parent / name)):
+        xml = xacro.process_file(str(PACKAGE / 'urdf' / model / 'k1.urdf.xacro'))
+    root = ET.fromstring(xml.toxml())
+    for side, motor_id, expected in zip(('left', 'right'), ('25', '35'), offsets):
+        leg = root.find(f"ros2_control[@name='k1_{side}_leg']")
+        assert leg.findtext('hardware/plugin') == 'dynamixel_hardware_interface/DynamixelHardware'
+        motor = leg.find(f"gpio[@name='dxl{motor_id}']")
+        assert motor.findtext("param[@name='ID']") == motor_id
+        assert motor.findtext("param[@name='Homing Offset']") == expected
+
+
 def test_link_inertials_and_origins_match_mjcf():
     """Require the two physics descriptions to agree link by link in SI units."""
     urdf = ET.parse(URDF).getroot()
