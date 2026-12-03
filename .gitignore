@@ -541,5 +541,6 @@ doc/
 ## GurumDDS
 *.ar
 
-# K1 rev2 visual assets for MuJoCo
+# Wavefront visual meshes for MuJoCo
 !ai_sapiens_description/meshes/k1_rev2/visual/obj/*.obj
+!ai_sapiens_description/meshes/k1_rev3/visual/obj/*.obj

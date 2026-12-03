@@ -1,0 +1,650 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="k1_rev3">
+  <material name="dark">
+    <color rgba="0.2 0.2 0.2 1" />
+  </material>
+  <material name="white">
+    <color rgba="0.7 0.7 0.7 1" />
+  </material>
+  <material name="blue">
+    <color rgba="0.0 0.0 1.0 1" />
+  </material>
+  <mujoco>
+    <compiler discardvisual="true" meshdir="../../meshes/k1_rev3/collision" strippath="true" fusestatic="false" />
+  </mujoco>
+  <link name="head_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/head_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.0056744824 4.8689195e-06 0.1019189" rpy="0 0 0" />
+      <mass value="0.74310488" />
+      <inertia ixx="0.0027662126" iyy="0.0029585467" izz="0.0014144135" ixy="-2.1105117e-07" ixz="-8.3868606e-05" iyz="-7.4905304e-08" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/head_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <link name="pelvis">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/pelvis.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="-0.0020627335 0 -0.051450746" rpy="0 0 0" />
+      <mass value="3.5943341" />
+      <inertia ixx="0.012392586" iyy="0.0088611536" izz="0.007180885" ixy="-7.9804609e-08" ixz="4.4791305e-05" iyz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/pelvis.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <link name="left_hip_pitch_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/left_hip_pitch_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="-0.00056366419 0.079857773 -0.026004231" rpy="0 0 0" />
+      <mass value="1.2534027" />
+      <inertia ixx="0.0016543743" iyy="0.001270739" izz="0.0013239132" ixy="5.9230591e-06" ixz="-3.8387661e-06" iyz="0.00016699531" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/left_hip_pitch_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="left_hip_pitch_joint" type="revolute">
+    <origin xyz="0 0.04 -0.081" rpy="0 0 0" />
+    <parent link="pelvis" />
+    <child link="left_hip_pitch_link" />
+    <axis xyz="0 1 0" />
+    <limit effort="96.9" lower="-2.4435" upper="2.4435" velocity="11.5" />
+  </joint>
+  <link name="left_hip_roll_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/left_hip_roll_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.01433162 -8.195338e-06 -0.077018059" rpy="0 0 0" />
+      <mass value="1.5819498" />
+      <inertia ixx="0.0029334478" iyy="0.00340059" izz="0.0019440476" ixy="0" ixz="-8.2556605e-05" iyz="-4.4128576e-08" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/left_hip_roll_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="left_hip_roll_joint" type="revolute">
+    <origin xyz="-0.008 0.085 -0.03" rpy="0 0 0" />
+    <parent link="left_hip_pitch_link" />
+    <child link="left_hip_roll_link" />
+    <axis xyz="1 0 0" />
+    <limit effort="96.9" lower="-0.6109" upper="2.5307" velocity="11.5" />
+  </joint>
+  <link name="left_hip_yaw_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/left_hip_yaw_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="-0.0015620241 -0.0062944673 -0.1804159" rpy="0 0 0" />
+      <mass value="2.0547341" />
+      <inertia ixx="0.012060414" iyy="0.012345956" izz="0.0020131937" ixy="-9.6247198e-05" ixz="-0.00046729963" iyz="-0.00087177368" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/left_hip_yaw_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="left_hip_yaw_joint" type="revolute">
+    <origin xyz="0.015 0 -0.0905" rpy="0 0 0" />
+    <parent link="left_hip_roll_link" />
+    <child link="left_hip_yaw_link" />
+    <axis xyz="0 0 1" />
+    <limit effort="96.9" lower="-3.1416" upper="3.1416" velocity="11.5" />
+  </joint>
+  <link name="left_knee_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/left_knee_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="-0.0016447544 0.0021563344 -0.12928109" rpy="0 0 0" />
+      <mass value="2.5629916" />
+      <inertia ixx="0.012558863" iyy="0.012849472" izz="0.0032421174" ixy="0.00023704406" ixz="-0.0006618366" iyz="-0.00030839638" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/left_knee_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="left_knee_joint" type="revolute">
+    <origin xyz="-0.007 0 -0.2365" rpy="0 0 0" />
+    <parent link="left_hip_yaw_link" />
+    <child link="left_knee_link" />
+    <axis xyz="0 1 0" />
+    <limit effort="96.9" lower="0" upper="2.3562" velocity="11.5" />
+  </joint>
+  <link name="left_ankle_pitch_link">
+    <inertial>
+      <origin xyz="0.0029623826 -1.9543936e-05 0.0035981777" rpy="0 0 0" />
+      <mass value="0.71161225" />
+      <inertia ixx="0.00038927982" iyy="0.00051951823" izz="0.00052463682" ixy="-7.2163111e-07" ixz="8.1073832e-05" iyz="1.7274215e-07" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/left_ankle_pitch_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="left_ankle_pitch_joint" type="revolute">
+    <origin xyz="0 0 -0.294" rpy="0 0 0" />
+    <parent link="left_knee_link" />
+    <child link="left_ankle_pitch_link" />
+    <axis xyz="0 1 0" />
+    <limit effort="96.9" lower="-0.7854" upper="0.7854" velocity="11.5" />
+  </joint>
+  <link name="left_ankle_roll_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/left_ankle_roll_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.034815173 -2.3667619e-06 -0.041481307" rpy="0 0 0" />
+      <mass value="0.62084443" />
+      <inertia ixx="0.00041210456" iyy="0.0015320701" izz="0.0016206566" ixy="-1.0955342e-08" ixz="3.7234758e-05" iyz="-3.3077682e-08" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/left_ankle_roll_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="left_ankle_roll_joint" type="revolute">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="left_ankle_pitch_link" />
+    <child link="left_ankle_roll_link" />
+    <axis xyz="1 0 0" />
+    <limit effort="47.3" lower="-0.5236" upper="0.5236" velocity="20.9" />
+  </joint>
+  <link name="right_hip_pitch_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/right_hip_pitch_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="-0.00056010582 -0.079857649 -0.025990738" rpy="0 0 0" />
+      <mass value="1.2536024" />
+      <inertia ixx="0.0016551328" iyy="0.001271026" izz="0.0013243575" ixy="-6.4739395e-06" ixz="-3.7629387e-06" iyz="-0.00016729897" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/right_hip_pitch_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="right_hip_pitch_joint" type="revolute">
+    <origin xyz="0 -0.04 -0.081" rpy="0 0 0" />
+    <parent link="pelvis" />
+    <child link="right_hip_pitch_link" />
+    <axis xyz="0 1 0" />
+    <limit effort="96.9" lower="-2.4435" upper="2.4435" velocity="11.5" />
+  </joint>
+  <link name="right_hip_roll_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/right_hip_roll_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.014749609 -8.2111537e-06 -0.077018059" rpy="0 0 0" />
+      <mass value="1.5819498" />
+      <inertia ixx="0.0029334478" iyy="0.003401478" izz="0.0019443838" ixy="0" ixz="-9.2976748e-05" iyz="4.3397499e-07" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/right_hip_roll_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="right_hip_roll_joint" type="revolute">
+    <origin xyz="-0.008 -0.085 -0.03" rpy="0 0 0" />
+    <parent link="right_hip_pitch_link" />
+    <child link="right_hip_roll_link" />
+    <axis xyz="1 0 0" />
+    <limit effort="96.9" lower="-2.5307" upper="0.6109" velocity="11.5" />
+  </joint>
+  <link name="right_hip_yaw_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/right_hip_yaw_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="-0.0015618953 0.0063347607 -0.18022282" rpy="0 0 0" />
+      <mass value="2.0576902" />
+      <inertia ixx="0.012112711" iyy="0.012396117" izz="0.0020151134" ixy="9.6212823e-05" ixz="-0.00046733031" iyz="0.00086073245" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/right_hip_yaw_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="right_hip_yaw_joint" type="revolute">
+    <origin xyz="0.015 0 -0.0905" rpy="0 0 0" />
+    <parent link="right_hip_roll_link" />
+    <child link="right_hip_yaw_link" />
+    <axis xyz="0 0 1" />
+    <limit effort="96.9" lower="-3.1416" upper="3.1416" velocity="11.5" />
+  </joint>
+  <link name="right_knee_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/right_knee_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="-0.0016321838 -0.0023329153 -0.12933436" rpy="0 0 0" />
+      <mass value="2.5535518" />
+      <inertia ixx="0.012530315" iyy="0.012835147" izz="0.0032140911" ixy="-0.00023704874" ixz="-0.00066258615" iyz="0.00031738375" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/right_knee_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="right_knee_joint" type="revolute">
+    <origin xyz="-0.007 0 -0.2365" rpy="0 0 0" />
+    <parent link="right_hip_yaw_link" />
+    <child link="right_knee_link" />
+    <axis xyz="0 1 0" />
+    <limit effort="96.9" lower="0" upper="2.3562" velocity="11.5" />
+  </joint>
+  <link name="right_ankle_pitch_link">
+    <inertial>
+      <origin xyz="0.0029623826 -1.9543936e-05 0.0035981777" rpy="0 0 0" />
+      <mass value="0.71161225" />
+      <inertia ixx="0.00038927982" iyy="0.00051951823" izz="0.00052463682" ixy="-7.2163111e-07" ixz="8.1073832e-05" iyz="1.7274215e-07" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/right_ankle_pitch_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="right_ankle_pitch_joint" type="revolute">
+    <origin xyz="0 0 -0.294" rpy="0 0 0" />
+    <parent link="right_knee_link" />
+    <child link="right_ankle_pitch_link" />
+    <axis xyz="0 1 0" />
+    <limit effort="96.9" lower="-0.7854" upper="0.7854" velocity="11.5" />
+  </joint>
+  <link name="right_ankle_roll_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/right_ankle_roll_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.034815173 -2.3667619e-06 -0.041481307" rpy="0 0 0" />
+      <mass value="0.62084443" />
+      <inertia ixx="0.00041210456" iyy="0.0015320701" izz="0.0016206566" ixy="-1.0955342e-08" ixz="3.7234758e-05" iyz="-3.3077682e-08" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/right_ankle_roll_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="right_ankle_roll_joint" type="revolute">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="right_ankle_pitch_link" />
+    <child link="right_ankle_roll_link" />
+    <axis xyz="1 0 0" />
+    <limit effort="47.3" lower="-0.5236" upper="0.5236" velocity="20.9" />
+  </joint>
+  <joint name="waist_yaw_joint" type="revolute">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="pelvis" />
+    <child link="torso_link" />
+    <axis xyz="0 0 1" />
+    <limit effort="96.9" lower="-6.2832" upper="6.2832" velocity="11.5" />
+  </joint>
+  <link name="torso_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/torso_link.stl" />
+      </geometry>
+    </collision>
+    <collision name="torso_neck_collision">
+      <origin xyz="-0.031 0 0.415" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0625 0.1 0.108" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="-0.010701706 0.0005586036 0.22309596" rpy="0 0 0" />
+      <mass value="9.2036394" />
+      <inertia ixx="0.095350195" iyy="0.082463957" izz="0.047718245" ixy="0.00029199719" ixz="0.0063981855" iyz="0.00048018716" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/torso_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="head_joint" type="fixed">
+    <origin xyz="-0.02725 0 0.361" rpy="0 0 0" />
+    <parent link="torso_link" />
+    <child link="head_link" />
+  </joint>
+  <link name="left_shoulder_pitch_link">
+    <inertial>
+      <origin xyz="-0.003520415 0.075258207 3.7174125e-06" rpy="0 0 0" />
+      <mass value="0.5959616" />
+      <inertia ixx="0.00034360027" iyy="0.0003108203" izz="0.00035929277" ixy="8.3175725e-06" ixz="2.0817425e-07" iyz="-7.1579636e-08" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/left_shoulder_pitch_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="left_shoulder_pitch_joint" type="revolute">
+    <origin xyz="0.0015 0.068 0.319" rpy="0 0 0" />
+    <parent link="torso_link" />
+    <child link="left_shoulder_pitch_link" />
+    <axis xyz="0 1 0" />
+    <limit effort="47.3" lower="-3.1416" upper="3.1416" velocity="20.9" />
+  </joint>
+  <link name="left_shoulder_roll_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/left_shoulder_roll_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.0016103345 2.0533525e-06 -0.063380768" rpy="0 0 0" />
+      <mass value="0.75965567" />
+      <inertia ixx="0.00074976806" iyy="0.00092636013" izz="0.00052024262" ixy="-8.7043887e-09" ixz="-7.2326054e-05" iyz="-1.2352202e-08" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/left_shoulder_roll_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="left_shoulder_roll_joint" type="revolute">
+    <origin xyz="-0.006 0.079 0" rpy="0 0 0" />
+    <parent link="left_shoulder_pitch_link" />
+    <child link="left_shoulder_roll_link" />
+    <axis xyz="1 0 0" />
+    <limit effort="47.3" lower="0" upper="3.1416" velocity="20.9" />
+  </joint>
+  <link name="left_shoulder_yaw_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/left_shoulder_yaw_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.011745776 -0.0062592923 -0.10456097" rpy="0 0 0" />
+      <mass value="0.71292858" />
+      <inertia ixx="0.00079760447" iyy="0.00080557219" izz="0.00042693245" ixy="2.8908297e-05" ixz="0.00012048553" iyz="-5.7552923e-05" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/left_shoulder_yaw_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="left_shoulder_yaw_joint" type="revolute">
+    <origin xyz="0.001 0 -0.0697" rpy="0 0 0" />
+    <parent link="left_shoulder_roll_link" />
+    <child link="left_shoulder_yaw_link" />
+    <axis xyz="0 0 1" />
+    <limit effort="47.3" lower="-3.1416" upper="3.1416" velocity="20.9" />
+  </joint>
+  <link name="left_elbow_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/left_elbow_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.065041086 0.0057432134 -2.8979284e-06" rpy="0 0 0" />
+      <mass value="0.6697392" />
+      <inertia ixx="0.00037608775" iyy="0.00062021202" izz="0.00069145188" ixy="0.00012931045" ixz="-4.6119626e-08" iyz="-7.8794311e-08" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/left_elbow_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="left_elbow_joint" type="revolute">
+    <origin xyz="0.016000143976 -0.007999683657 -0.117300003" rpy="0 0 0" />
+    <parent link="left_shoulder_yaw_link" />
+    <child link="left_elbow_link" />
+    <axis xyz="0 1 0" />
+    <limit effort="47.3" lower="-0.7854" upper="2.1817" velocity="20.9" />
+  </joint>
+  <joint name="left_wrist_roll_joint" type="revolute">
+    <origin xyz="0.069699980173 0.001001376128 -1.2364e-08" rpy="0 0 0" />
+    <axis xyz="1 0 0" />
+    <parent link="left_elbow_link" />
+    <child link="left_wrist_roll_rubber_hand" />
+    <limit effort="47.3" lower="-3.1416" upper="3.1416" velocity="20.9" />
+  </joint>
+  <link name="left_wrist_roll_rubber_hand">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/left_wrist_roll_rubber_hand.stl" />
+      </geometry>
+    </collision>
+    <collision name="left_wrist_roll_forearm_collision">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/left_wrist_roll_forearm.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.15247036 0.0021898037 0.0044745259" rpy="0 0 0" />
+      <mass value="0.34115782" />
+      <inertia ixx="0.00018525389" iyy="0.0018665363" izz="0.0017993293" ixy="6.017608e-05" ixz="-3.076885e-05" iyz="1.8680667e-06" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/left_wrist_roll_rubber_hand.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <link name="right_shoulder_pitch_link">
+    <inertial>
+      <origin xyz="-0.0035203962 -0.075334443 3.3119072e-06" rpy="0 0 0" />
+      <mass value="0.5959616" />
+      <inertia ixx="0.00034393601" iyy="0.00031082072" izz="0.00035962635" ixy="-9.2078789e-06" ixz="-3.6686829e-07" iyz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/right_shoulder_pitch_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="right_shoulder_pitch_joint" type="revolute">
+    <origin xyz="0.0015 -0.068 0.319" rpy="0 0 0" />
+    <parent link="torso_link" />
+    <child link="right_shoulder_pitch_link" />
+    <axis xyz="0 1 0" />
+    <limit effort="47.3" lower="-3.1416" upper="3.1416" velocity="20.9" />
+  </joint>
+  <link name="right_shoulder_roll_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/right_shoulder_roll_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.0016100232 2.0146943e-06 -0.063380768" rpy="0 0 0" />
+      <mass value="0.75965567" />
+      <inertia ixx="0.00074976928" iyy="0.00092636066" izz="0.00052024436" ixy="-9.024947e-09" ixz="-7.2328966e-05" iyz="-1.1842937e-08" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/right_shoulder_roll_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="right_shoulder_roll_joint" type="revolute">
+    <origin xyz="-0.006 -0.079 0" rpy="0 0 0" />
+    <parent link="right_shoulder_pitch_link" />
+    <child link="right_shoulder_roll_link" />
+    <axis xyz="1 0 0" />
+    <limit effort="47.3" lower="-3.1416" upper="0" velocity="20.9" />
+  </joint>
+  <link name="right_shoulder_yaw_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/right_shoulder_yaw_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.01174194 0.0062593779 -0.10456229" rpy="0 0 0" />
+      <mass value="0.71287365" />
+      <inertia ixx="0.00079744168" iyy="0.00080571764" izz="0.00042695162" ixy="-2.9028506e-05" ixz="0.00012065023" iyz="5.7577461e-05" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/right_shoulder_yaw_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="right_shoulder_yaw_joint" type="revolute">
+    <origin xyz="0.001 0 -0.0697" rpy="0 0 0" />
+    <parent link="right_shoulder_roll_link" />
+    <child link="right_shoulder_yaw_link" />
+    <axis xyz="0 0 1" />
+    <limit effort="47.3" lower="-3.1416" upper="3.1416" velocity="20.9" />
+  </joint>
+  <link name="right_elbow_link">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/right_elbow_link.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.065041199 -0.0057419295 2.8860272e-06" rpy="0 0 0" />
+      <mass value="0.6697392" />
+      <inertia ixx="0.00037609286" iyy="0.00062020691" izz="0.00069145188" ixy="-0.00012931527" ixz="4.6178909e-08" iyz="-7.8769536e-08" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/right_elbow_link.dae" />
+      </geometry>
+    </visual>
+  </link>
+  <joint name="right_elbow_joint" type="revolute">
+    <origin xyz="0.016 0.008 -0.1173" rpy="0 0 0" />
+    <parent link="right_shoulder_yaw_link" />
+    <child link="right_elbow_link" />
+    <axis xyz="0 1 0" />
+    <limit effort="47.3" lower="-0.7854" upper="2.1817" velocity="20.9" />
+  </joint>
+  <joint name="right_wrist_roll_joint" type="revolute">
+    <origin xyz="0.0697 -0.001 0" rpy="0 0 0" />
+    <axis xyz="1 0 0" />
+    <parent link="right_elbow_link" />
+    <child link="right_wrist_roll_rubber_hand" />
+    <limit effort="47.3" lower="-3.1416" upper="3.1416" velocity="20.9" />
+  </joint>
+  <link name="right_wrist_roll_rubber_hand">
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/right_wrist_roll_rubber_hand.stl" />
+      </geometry>
+    </collision>
+    <collision name="right_wrist_roll_forearm_collision">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/collision/right_wrist_roll_forearm.stl" />
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.1524833 -0.0021415619 0.0022141907" rpy="0 0 0" />
+      <mass value="0.34115784" />
+      <inertia ixx="0.00018500974" iyy="0.001865482" izz="0.001798435" ixy="-6.0268951e-05" ixz="-2.6603414e-05" iyz="-1.8328947e-06" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://ai_sapiens_description/meshes/k1_rev3/visual/dae/right_wrist_roll_rubber_hand.dae" />
+      </geometry>
+    </visual>
+  </link>
+</robot>
