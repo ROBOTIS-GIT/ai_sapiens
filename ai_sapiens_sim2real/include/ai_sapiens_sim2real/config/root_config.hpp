@@ -74,6 +74,8 @@ public:
     double entry_max_joint_speed{0.5};
     double entry_max_angular_speed{0.15};
     double entry_max_command{0.05};
+    double startup_seconds{3.0};          // initial_offset at entry
+    double mode_transition_seconds{2.0};  // initial_offset at IDLE <-> POSE
   };
 
   explicit RootConfig(const std::filesystem::path & path);
