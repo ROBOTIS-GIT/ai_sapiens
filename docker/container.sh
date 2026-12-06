@@ -35,11 +35,6 @@ start_container() {
     ## Pull the latest images
     # docker compose -f "${SCRIPT_DIR}/docker-compose.yml" pull
 
-    if [ -z "${AI_SAPIENS_CONTAINER_RUNTIME:-}" ] &&
-       docker info --format '{{range $name, $_ := .Runtimes}}{{println $name}}{{end}}' | grep -qx nvidia; then
-        export AI_SAPIENS_CONTAINER_RUNTIME=nvidia
-    fi
-
     # Run docker-compose
     docker compose -f "${SCRIPT_DIR}/docker-compose.yml" up -d --build
 }

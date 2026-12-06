@@ -253,8 +253,6 @@ a named volume across container replacements.
 
 The arm64 Docker build installs the JetPack 6.0 / L4T R36.3 TensorRT SDK used
 on K1. Use `--build-arg INSTALL_JETSON_TENSORRT=0` for a CPU-only image.
-`docker/container.sh start` selects the NVIDIA container runtime when present.
-When invoking Compose directly on Jetson, set `AI_SAPIENS_CONTAINER_RUNTIME=nvidia`.
 Native builds enable the backend when the TensorRT and ONNX parser development
 libraries and CUDA runtime SDK are found. They also require the ONNX protobuf,
 Protobuf and OpenSSL development packages. CPU-only builds use ONNX Runtime.
