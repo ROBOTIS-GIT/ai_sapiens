@@ -16,9 +16,9 @@ services:
       memlock: 8428281856
     network_mode: host
     ipc: host
-    # Comment out this block (the 7 lines below) on hosts without the
-    # NVIDIA Container Toolkit; otherwise the container fails to start.
-    # Only NVIDIA GPUs need this block; other GPUs render through Mesa.
+    # On CPU-only PCs or hosts without the NVIDIA runtime, comment out every line
+    # from "runtime: nvidia" through "capabilities: [...]" inclusive.
+    runtime: nvidia
     deploy:
       resources:
         reservations:
