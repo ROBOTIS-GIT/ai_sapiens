@@ -72,6 +72,14 @@ private:
   // Precomputed full interface names (index-aligned with joint_names_).
   std::vector<std::string> pos_state_, vel_state_, eff_state_;
   std::vector<std::string> pos_cmd_, ff_cmd_, kp_cmd_, kd_cmd_;
+  struct TorqueLimitGpio
+  {
+    std::size_t joint;
+    std::string goal;
+    std::string tick;
+    double applied_nm;
+  };
+  std::vector<TorqueLimitGpio> torque_limits_;
   // Gantry ROS services (spun in a dedicated thread while active).
   std::shared_ptr<GantryServiceNode> gantry_node_;
   std::shared_ptr<rclcpp::executors::SingleThreadedExecutor> gantry_executor_;

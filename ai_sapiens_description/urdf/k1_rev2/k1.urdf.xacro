@@ -3,6 +3,7 @@
   <xacro:property name="meshes_file_direction" value="package://ai_sapiens_description/meshes/k1_rev2" />
   <xacro:arg name="use_mock_hardware" default="false" />
   <xacro:arg name="mock_sensor_commands" default="false" />
+  <xacro:arg name="ankle_torque_guard" default="false" />
   <xacro:arg name="prefix" default="" />
   <xacro:arg name="model" default="k1_rev2" />
   <xacro:arg name="sim_mujoco" default="false" />
@@ -10,6 +11,7 @@
   <xacro:arg name="mujoco_gantry" default="true" />
   <xacro:arg name="radiomaster_usb" default="false" />
   <xacro:arg name="radiomaster_usb_device" default="/dev/input/js0" />
+  <xacro:include filename="$(find ai_sapiens_description)/ros2_control/ankle_torque_interfaces.xacro" />
   <xacro:include filename="$(find ai_sapiens_description)/urdf/k1_rev2/$(arg model).urdf.xacro" />
 
   <xacro:include filename="$(find ai_sapiens_description)/ros2_control/k1_rev2/k1.ros2_control.xacro" />
