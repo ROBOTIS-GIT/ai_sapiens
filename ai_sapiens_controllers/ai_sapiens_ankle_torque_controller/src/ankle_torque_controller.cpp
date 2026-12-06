@@ -24,7 +24,7 @@ using controller_interface::return_type;
 
 namespace
 {
-constexpr size_t states_per_ankle = 4;
+constexpr size_t states_per_ankle = 3;
 
 template<typename Interfaces>
 size_t find_interface(const Interfaces & interfaces, const std::string & name)
@@ -48,7 +48,7 @@ public:
       get_node()->declare_parameter<std::vector<std::string>>("motor_gpios", {}, fixed);
       get_node()->declare_parameter<std::vector<double>>("yield_limits_nm", {}, fixed);
       get_node()->declare_parameter<double>("safety_factor", 1.0, fixed);
-      for (const auto * name : {"first_bin_deg", "bin_width_deg", "max_velocity_rad_s", "max_torque_nm"})
+      for (const auto * name : {"first_bin_deg", "bin_width_deg", "max_torque_nm"})
       {
         get_node()->declare_parameter<double>(name, 0.0, fixed);
       }
@@ -76,7 +76,6 @@ public:
     const double sf = get_node()->get_parameter("safety_factor").as_double();
     const auto param = [&](const char * name) {return get_node()->get_parameter(name).as_double();};
     const ProfileSettings settings{param("first_bin_deg"), param("bin_width_deg"),
-      param("max_velocity_rad_s"),
       param("max_torque_nm")};
     if (!profile_.configure(bins, sf, settings)) {
       RCLCPP_ERROR(get_node()->get_logger(),
@@ -96,7 +95,7 @@ public:
   {
     InterfaceConfiguration config{interface_configuration_type::INDIVIDUAL, {}};
     for (size_t i = 0; i < joints_.size(); ++i) {
-      config.names.insert(config.names.end(), {joints_[i] + "/position", joints_[i] + "/velocity",
+      config.names.insert(config.names.end(), {joints_[i] + "/position",
         motors_[i] + "/Realtime Tick", motors_[i] + "/Goal Torque"});
     }
     return config;
@@ -139,7 +138,7 @@ public:
                .value_or(std::numeric_limits<double>::quiet_NaN());
       };
       const double cap = guard_[side].update(
-        profile_, read(0), read(1), read(2), read(3), period.seconds());
+        profile_, read(0), read(1), read(2), period.seconds());
       if (!command_interfaces_[output_[side]].set_value(cap)) {
         write_zero();
         return return_type::ERROR;

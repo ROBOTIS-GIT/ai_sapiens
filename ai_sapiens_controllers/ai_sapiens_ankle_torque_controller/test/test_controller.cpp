@@ -35,7 +35,7 @@ TEST(AnkleTorqueController, WritesIndependentCeilingsUsingNamedInterfaces)
     rclcpp::Parameter("motor_gpios", std::vector<std::string>{"dxl25", "dxl35"}),
     rclcpp::Parameter("yield_limits_nm", bins),
     rclcpp::Parameter("first_bin_deg", -47.), rclcpp::Parameter("bin_width_deg", 1.),
-    rclcpp::Parameter("max_velocity_rad_s", 11.5), rclcpp::Parameter("max_torque_nm", 96.33)});
+    rclcpp::Parameter("max_torque_nm", 96.33)});
   ASSERT_EQ(ctrl->init(params), return_type::OK);
   rclcpp_lifecycle::State state;
   ASSERT_EQ(ctrl->on_configure(state), CallbackReturn::SUCCESS);
@@ -45,7 +45,7 @@ TEST(AnkleTorqueController, WritesIndependentCeilingsUsingNamedInterfaces)
     (std::vector<std::string>{"dxl25/Goal Torque", "dxl35/Goal Torque"}));
 
   std::array<double, 2> cap{96.33, 96.33};
-  std::array<double, 2> q{-0.3, 0.3}, vel{}, tick{}, echo{};
+  std::array<double, 2> q{-0.3, 0.3}, tick{}, echo{};
   std::vector<hardware_interface::CommandInterface> commands;
   std::vector<hardware_interface::StateInterface> states;
   for (int i : {1, 0}) {
@@ -53,7 +53,6 @@ TEST(AnkleTorqueController, WritesIndependentCeilingsUsingNamedInterfaces)
     const std::string dxl = i == 0 ? "dxl25" : "dxl35";
     commands.emplace_back(dxl, "Goal Torque", &cap[i]);
     states.emplace_back(dxl, "Goal Torque", &echo[i]);
-    states.emplace_back(j, "velocity", &vel[i]);
     states.emplace_back(dxl, "Realtime Tick", &tick[i]);
     states.emplace_back(j, "position", &q[i]);
   }
@@ -77,10 +76,21 @@ TEST(AnkleTorqueController, WritesIndependentCeilingsUsingNamedInterfaces)
   step();
   EXPECT_EQ(cap, (std::array<double, 2>{20, 8}));
   echo[1] = 8;
-  q[0] = 0.8;
+  // Cross the angle-bin boundary in one tick with no velocity state interface.
+  q[0] = 0.02;
   tick = {3, 3};
   step();
-  EXPECT_EQ(cap, (std::array<double, 2>{0, 8}));
+  EXPECT_EQ(cap, (std::array<double, 2>{8, 8}));
+  echo[0] = 8;
+  q = {0.83, -0.83};
+  tick = {4, 4};
+  step();
+  EXPECT_EQ(cap, (std::array<double, 2>{8, 20}));
+  echo = cap;
+  q = {-0.3, 0.3};
+  tick = {5, 5};
+  step();
+  EXPECT_EQ(cap, (std::array<double, 2>{20, 8}));
   ASSERT_EQ(ctrl->on_deactivate(state), CallbackReturn::SUCCESS);
   EXPECT_EQ(cap, (std::array<double, 2>{0, 0}));
   ctrl->release_interfaces();

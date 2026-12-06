@@ -14,7 +14,6 @@ struct ProfileSettings
 {
   double first_bin_deg;
   double bin_width_deg;
-  double max_velocity_rad_s;
   double max_torque_nm;
 };
 
@@ -23,7 +22,7 @@ class YieldProfile
 public:
   bool configure(const std::vector<double> & bins, double safety_factor, const ProfileSettings & settings);
   const ProfileSettings & settings() const {return settings_;}
-  double limit(double position_rad, double feedback_age_s) const;
+  double limit(double position_rad) const;
 
 private:
   ProfileSettings settings_{};
@@ -33,7 +32,7 @@ private:
 class TorqueGuard
 {
 public:
-  double update(const YieldProfile & profile, double position_rad, double velocity_rad_s,
+  double update(const YieldProfile & profile, double position_rad,
     double tick_ms, double readback_nm, double period_s);
   void reset();
 
