@@ -504,7 +504,9 @@ void PolicyRuntime::log_loading() const
 
 void PolicyRuntime::load_onnx_model()
 {
-  inference_ = std::make_unique<OnnxInference>(model_path_);
+  std::string device;
+  node_->get_parameter_or("device", device, std::string("gpu"));
+  inference_ = std::make_unique<OnnxInference>(model_path_, device);
   const auto & input_names = inference_->get_input_names();
   if (input_names.size() != 1) {
     throw std::runtime_error(

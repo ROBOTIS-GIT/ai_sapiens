@@ -234,11 +234,37 @@ After hardware, controllers, inputs, and policies have been verified:
 ros2 launch ai_sapiens_sim2real ai_sapiens_sim2real.launch.py robot:=k1
 ```
 
+### Inference device
+
+The same ONNX policy works with either device. The node prepares a CPU session
+with full graph optimization, two intra-op threads, sequential execution, and
+worker spinning disabled. With the default `device:=gpu`, it also loads the
+TensorRT backend, builds a batch-one FP16 engine for the policy, and warms it
+up before starting control. The node logs the active device per policy. If GPU
+initialization or execution fails, it logs the reason and uses the CPU session
+for that policy. Policies with runtime-dependent Gather indices stay on CPU to
+preserve bounds errors and the controller's action fault handling. Use `device:=cpu` to skip GPU initialization entirely.
+
+Engines persist under `$XDG_CACHE_HOME/ai_sapiens_sim2real/tensorrt` (default
+`~/.cache/ai_sapiens_sim2real/tensorrt`). The cache key includes the ONNX
+contents, external weights, GPU identity, TensorRT/CUDA versions, and builder
+settings. Concurrent starts share a lock. Docker Compose mounts this cache in
+a named volume across container replacements.
+
+The arm64 Docker build installs the JetPack 6.0 / L4T R36.3 TensorRT SDK used
+on K1. Use `--build-arg INSTALL_JETSON_TENSORRT=0` for a CPU-only image.
+`docker/container.sh start` selects the NVIDIA container runtime when present.
+When invoking Compose directly on Jetson, set `AI_SAPIENS_CONTAINER_RUNTIME=nvidia`.
+Native builds enable the backend when the TensorRT and ONNX parser development
+libraries and CUDA runtime SDK are found. They also require the ONNX protobuf,
+Protobuf and OpenSSL development packages. CPU-only builds use ONNX Runtime.
+
 Useful launch arguments include:
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `robot` | `k1` | Selects `config/<robot>_config.yaml`. |
+| `device` | `gpu` | Prefer TensorRT FP16 or select ONNX Runtime FP32 with `device:=cpu`. |
 | `imu_topic` | `/imu_sensor_broadcaster/imu` | Required IMU input. |
 | `joint_states_topic` | `/joint_states` | Required joint feedback. |
 | `control_rate` | `1000.0` | Command loop rate in Hz. |

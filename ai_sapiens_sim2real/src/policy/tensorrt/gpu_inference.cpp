@@ -1,0 +1,289 @@
+// Copyright 2026 ROBOTIS CO., LTD.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+#include <cuda_runtime_api.h>
+
+#include <algorithm>
+#include <cstring>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <numeric>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "ai_sapiens_sim2real/policy/gpu_inference.hpp"
+#include "engine_cache.hpp"
+#include "onnxruntime_cxx_api.h"  // NOLINT(build/include_subdir)
+#include "NvOnnxParser.h"  // NOLINT(build/include_subdir)
+
+namespace ai_sapiens_sim2real
+{
+namespace
+{
+using namespace nvinfer1;  // NOLINT(build/namespaces)
+
+void require(bool ok, const std::string & what)
+{
+  if (!ok) {
+    throw std::runtime_error("TensorRT: " + what);
+  }
+}
+
+void check(cudaError_t status)
+{
+  if (status != cudaSuccess) {
+    throw std::runtime_error(cudaGetErrorString(status));
+  }
+}
+
+class Logger : public ILogger
+{
+  void log(Severity severity, const char * message) noexcept override
+  {
+    if (severity <= Severity::kWARNING) {
+      std::cerr << "[TensorRT] " << message << std::endl;
+    }
+  }
+};
+
+// TensorRT shares its logger across all policy runtimes in the process.
+Logger & logger()
+{
+  static Logger instance;
+  return instance;
+}
+
+Dims dimensions(const std::vector<int64_t> & shape)
+{
+  Dims dims{};
+  require(shape.size() <= Dims::MAX_DIMS, "unsupported tensor rank");
+  dims.nbDims = static_cast<int>(shape.size());
+  for (size_t i = 0; i < shape.size(); ++i) {
+    require(shape[i] > 0 && shape[i] <= std::numeric_limits<int32_t>::max(), "invalid dimension");
+    dims.d[i] = static_cast<int32_t>(shape[i]);
+  }
+  return dims;
+}
+
+// TensorRT 8.6 requires constant Slice axes. Basic ONNX Runtime folding
+// resolves axes exported through Unsqueeze without introducing ORT-only operators.
+class FoldedModel
+{
+public:
+  FoldedModel()
+  {
+    auto pattern = (std::filesystem::temp_directory_path() / "ai-sapiens-onnx-XXXXXX").string();
+    require(mkdtemp(pattern.data()) != nullptr, "cannot create model staging directory");
+    directory_ = pattern;
+  }
+  ~FoldedModel()
+  {
+    std::error_code error;
+    std::filesystem::remove_all(directory_, error);
+  }
+
+  std::string save(const std::string & model) const
+  {
+    const auto path = (directory_ / "policy.onnx").string();
+    Ort::Env env(ORT_LOGGING_LEVEL_WARNING, "tensorrt_export");
+    Ort::SessionOptions options;
+    options.SetIntraOpNumThreads(1);
+    options.SetGraphOptimizationLevel(ORT_ENABLE_BASIC);
+    options.SetOptimizedModelFilePath(path.c_str());
+    Ort::Session fold(env, model.c_str(), options);
+    return path;
+  }
+
+private:
+  std::filesystem::path directory_;
+};
+
+std::unique_ptr<IHostMemory> build_engine(
+  const std::string & path, Logger & logger,
+  const std::vector<std::string> & names, const std::vector<std::vector<int64_t>> & shapes)
+{
+  std::unique_ptr<IBuilder> builder(createInferBuilder(logger));
+  require(builder != nullptr, "cannot create builder");
+  std::unique_ptr<INetworkDefinition> network(builder->createNetworkV2(
+      1U << static_cast<unsigned>(NetworkDefinitionCreationFlag::kEXPLICIT_BATCH)));
+  require(network != nullptr, "cannot create network");
+  std::unique_ptr<nvonnxparser::IParser> parser(nvonnxparser::createParser(*network, logger));
+  require(parser != nullptr, "cannot create ONNX parser");
+  FoldedModel staging;
+  std::ifstream folded(staging.save(path), std::ios::ate | std::ios::binary);
+  folded.exceptions(std::ios::badbit | std::ios::failbit);
+  std::vector<char> bytes(static_cast<size_t>(folded.tellg()));
+  folded.seekg(0);
+  folded.read(bytes.data(), bytes.size());
+  // Folding preserves references to the original model's external weight files.
+  const auto original = std::filesystem::absolute(path).string();
+  if (!parser->parse(bytes.data(), bytes.size(), original.c_str())) {
+    const auto * reason = parser->getNbErrors() ? parser->getError(0) : nullptr;
+    throw std::runtime_error("TensorRT cannot parse " + path + ": " +
+            (reason ? reason->desc() : "unknown parser error"));
+  }
+  std::unique_ptr<IBuilderConfig> config(builder->createBuilderConfig());
+  require(config != nullptr, "cannot create configuration");
+  config->setFlag(BuilderFlag::kFP16);
+  config->setMemoryPoolLimit(MemoryPoolType::kWORKSPACE, 256ULL << 20);
+  auto * profile = builder->createOptimizationProfile();  // Owned by the builder.
+  require(profile != nullptr, "cannot create profile");
+  bool dynamic = false;
+  for (int i = 0; i < network->getNbInputs(); ++i) {
+    const auto * input = network->getInput(i);
+    const auto dims = input->getDimensions();
+    if (std::find(dims.d, dims.d + dims.nbDims, -1) == dims.d + dims.nbDims) {
+      continue;
+    }
+    dynamic = true;
+    const auto name = std::find(names.begin(), names.end(), input->getName());
+    require(name != names.end(), "unknown ONNX input");
+    const auto fixed = dimensions(shapes.at(name - names.begin()));
+    for (auto selector : {OptProfileSelector::kMIN, OptProfileSelector::kOPT,
+        OptProfileSelector::kMAX})
+    {
+      require(profile->setDimensions(input->getName(), selector, fixed), "invalid batch profile");
+    }
+  }
+  if (dynamic) {
+    require(config->addOptimizationProfile(profile) >= 0, "cannot add batch profile");
+  }
+  std::unique_ptr<IHostMemory> plan(builder->buildSerializedNetwork(*network, *config));
+  require(plan != nullptr, "FP16 engine build failed");
+  return plan;
+}
+
+struct Buffer
+{
+  std::unique_ptr<void, decltype(&cudaFree)> device{nullptr, cudaFree};
+  std::unique_ptr<void, decltype(&cudaFreeHost)> host{nullptr, cudaFreeHost};
+  size_t bytes;
+  explicit Buffer(size_t size)
+  : bytes(size)
+  {
+    void * ptr = nullptr;
+    check(cudaMalloc(&ptr, bytes));
+    device.reset(ptr);
+    check(cudaMallocHost(&ptr, bytes));
+    host.reset(ptr);
+    std::memset(host.get(), 0, bytes);
+  }
+};
+
+class TensorRtInference : public GpuInference
+{
+public:
+  TensorRtInference(
+    const std::string & path, const std::vector<std::string> & names,
+    const std::vector<std::vector<int64_t>> & shapes, const std::string & output,
+    const std::vector<int64_t> & output_shape)
+  : names_(names)
+  {
+    cudaDeviceProp props{};
+    int index, driver, cuda_version;
+    check(cudaGetDevice(&index));
+    check(cudaGetDeviceProperties(&props, index));
+    check(cudaDriverGetVersion(&driver));
+    check(cudaRuntimeGetVersion(&cuda_version));
+    std::string target = "fp16-batch1-workspace256-v1:" +
+      std::to_string(getInferLibVersion()) + ":" + std::to_string(driver) + ":" +
+      std::to_string(cuda_version) + ":" + props.name + ":";
+    target += OrtGetApiBase()->GetVersionString();
+    target.append(props.uuid.bytes, sizeof(props.uuid.bytes));
+    runtime_.reset(createInferRuntime(logger()));
+    require(runtime_ != nullptr, "cannot create runtime");
+    engine_ = load_engine(path, target, *runtime_, [&]() {
+          return build_engine(path, logger(), names, shapes);
+      });
+    context_.reset(engine_->createExecutionContext());
+    require(context_ != nullptr, "cannot create execution context");
+    require(engine_->getNbIOTensors() == static_cast<int>(names.size() + 1), "I/O count mismatch");
+    for (size_t i = 0; i < names.size(); ++i) {
+      require(engine_->getTensorIOMode(names[i].c_str()) == TensorIOMode::kINPUT, "missing input");
+      require(context_->setInputShape(names[i].c_str(), dimensions(shapes[i])), "input shape");
+      inputs_.push_back(bind(names[i], shapes[i]));
+    }
+    require(engine_->getTensorIOMode(output.c_str()) == TensorIOMode::kOUTPUT, "missing output");
+    output_ = std::make_unique<Buffer>(bind(output, output_shape));
+    cudaStream_t stream;
+    check(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking));
+    stream_.reset(stream);
+    execute();  // All allocation, compilation and first execution precede policy activation.
+  }
+
+  void run(
+    const std::unordered_map<std::string, std::vector<float>> & inputs,
+    std::vector<float> & output) override
+  {
+    for (size_t i = 0; i < names_.size(); ++i) {
+      std::memcpy(inputs_[i].host.get(), inputs.at(names_[i]).data(), inputs_[i].bytes);
+    }
+    execute();
+    std::memcpy(output.data(), output_->host.get(), output_->bytes);
+  }
+
+private:
+  Buffer bind(const std::string & name, const std::vector<int64_t> & shape)
+  {
+    const auto * key = name.c_str();
+    const auto dims = context_->getTensorShape(key);
+    require(dims.nbDims == static_cast<int>(shape.size()) &&
+      std::equal(shape.begin(), shape.end(), dims.d), "unexpected shape: " + name);
+    require(engine_->getTensorDataType(key) == DataType::kFLOAT &&
+      engine_->getTensorFormat(key) == TensorFormat::kLINEAR &&
+      engine_->getTensorLocation(key) == TensorLocation::kDEVICE, "unsupported I/O: " + name);
+    // Shapes and element counts were validated against the ONNX model by the caller.
+    Buffer buffer(std::accumulate(shape.begin(), shape.end(), sizeof(float), std::multiplies<>()));
+    require(context_->setTensorAddress(key, buffer.device.get()), "cannot bind: " + name);
+    return buffer;
+  }
+
+  void execute()
+  {
+    for (auto & input : inputs_) {
+      check(cudaMemcpyAsync(input.device.get(), input.host.get(), input.bytes,
+          cudaMemcpyHostToDevice, stream_.get()));
+    }
+    require(context_->enqueueV3(stream_.get()), "enqueue failed");
+    check(cudaMemcpyAsync(output_->host.get(), output_->device.get(), output_->bytes,
+        cudaMemcpyDeviceToHost, stream_.get()));
+    check(cudaStreamSynchronize(stream_.get()));
+  }
+
+  std::vector<std::string> names_;
+  std::unique_ptr<IRuntime> runtime_;
+  std::unique_ptr<ICudaEngine> engine_;
+  std::unique_ptr<IExecutionContext> context_;
+  std::vector<Buffer> inputs_;
+  std::unique_ptr<Buffer> output_;
+  std::unique_ptr<std::remove_pointer_t<cudaStream_t>, decltype(&cudaStreamDestroy)>
+  stream_{nullptr, cudaStreamDestroy};
+};
+}  // namespace
+
+extern "C" GpuInference * create_gpu_inference(
+  const std::string & path, const std::vector<std::string> & names,
+  const std::vector<std::vector<int64_t>> & shapes, const std::string & output,
+  const std::vector<int64_t> & output_shape)
+{
+  return new TensorRtInference(path, names, shapes, output, output_shape);
+}
+
+}  // namespace ai_sapiens_sim2real

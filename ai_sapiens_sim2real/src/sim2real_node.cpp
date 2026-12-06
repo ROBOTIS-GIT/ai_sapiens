@@ -72,6 +72,7 @@ int Sim2RealNode::run()
 
 void Sim2RealNode::declare_node_parameters()
 {
+  node_->declare_parameter<std::string>("device", "gpu");
   node_->declare_parameter<std::string>("config_path", "");
   node_->declare_parameter<std::string>("imu_topic", "/imu_sensor_broadcaster/imu");
   node_->declare_parameter<std::string>("joint_states_topic", "/joint_states");

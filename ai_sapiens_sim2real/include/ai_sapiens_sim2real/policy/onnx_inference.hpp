@@ -20,6 +20,7 @@
 #include <cstring>
 
 #include <algorithm>
+#include <atomic>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -31,6 +32,8 @@
 #include <utility>
 #include <vector>
 
+#include "ai_sapiens_sim2real/policy/gpu_inference.hpp"
+#include "rcpputils/shared_library.hpp"
 #include "onnxruntime_cxx_api.h"  // NOLINT(build/include_subdir)
 
 namespace ai_sapiens_sim2real
@@ -49,7 +52,9 @@ public:
    * @brief Construct ONNX inference session from model file.
    * @param model_path Path to the .onnx model file
    */
-  explicit OnnxInference(const std::string & model_path);
+  explicit OnnxInference(const std::string & model_path, const std::string & device = "gpu");
+
+  bool using_gpu() const {return gpu_active_.load();}
 
   /**
    * @brief Run inference with observation map.
@@ -115,6 +120,12 @@ private:
   static std::string shape_to_string(const std::vector<int64_t> & shape);
 
   // ONNX Runtime objects are created once and reused in the RT update path.
+  // The shared library must outlive its backend, including the virtual destructor.
+  std::unique_ptr<rcpputils::SharedLibrary> gpu_library_;
+  std::unique_ptr<GpuInference> gpu_;
+  std::atomic<bool> gpu_active_{false};
+  std::mutex gpu_mtx_;
+  std::vector<float> gpu_action_;
   Ort::Env env_;
   Ort::SessionOptions session_options_;
   std::unique_ptr<Ort::Session> session_;

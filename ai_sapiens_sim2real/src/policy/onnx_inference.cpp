@@ -19,22 +19,42 @@
 namespace ai_sapiens_sim2real
 {
 
-OnnxInference::OnnxInference(const std::string & model_path)
+OnnxInference::OnnxInference(const std::string & model_path, const std::string & device)
 {
+  if (device != "cpu" && device != "gpu") {
+    throw std::invalid_argument("Unknown inference device '" + device + "' (expected cpu or gpu)");
+  }
   configure_session_options();
   session_ = std::make_unique<Ort::Session>(env_, model_path.c_str(), session_options_);
   load_input_metadata(model_path);
   load_output_metadata(model_path);
   allocate_action_buffer();
+  if (device == "gpu") {
+    try {
+      gpu_library_ = std::make_unique<rcpputils::SharedLibrary>("libai_sapiens_tensorrt.so");
+      auto create = reinterpret_cast<CreateGpuInference>(
+        gpu_library_->get_symbol("create_gpu_inference"));
+      gpu_.reset(create(model_path, input_names_, normalized_input_shapes_,
+          output_names_[0], normalized_output_shape_));
+      gpu_action_.resize(output_size_);
+      gpu_active_ = true;
+    } catch (const std::exception & error) {
+      std::cerr << "[OnnxInference] GPU unavailable for " << model_path << ": "
+                << error.what() << "; falling back to CPU" << std::endl;
+    }
+  }
+  std::cout << "[OnnxInference] Active device: " << (using_gpu() ? "gpu (TensorRT FP16)" : "cpu")
+            << std::endl;
   log_model_summary(model_path);
 }
 
 void OnnxInference::configure_session_options()
 {
-  // Keep ONNX Runtime single-threaded so policy latency stays predictable.
+  // Sleep between 50 Hz policy ticks instead of spinning on the second CPU thread.
   env_ = Ort::Env(ORT_LOGGING_LEVEL_WARNING, "ai_sapiens_sim2real_onnx");
-  session_options_.SetGraphOptimizationLevel(ORT_ENABLE_EXTENDED);
-  session_options_.SetIntraOpNumThreads(1);
+  session_options_.SetGraphOptimizationLevel(ORT_ENABLE_ALL);
+  session_options_.SetIntraOpNumThreads(2);
+  session_options_.AddConfigEntry("session.intra_op.allow_spinning", "0");
   session_options_.SetInterOpNumThreads(1);
   session_options_.SetExecutionMode(ORT_SEQUENTIAL);
 }
@@ -114,8 +134,24 @@ void OnnxInference::log_model_summary(const std::string & model_path) const
 
 std::vector<float> OnnxInference::run(std::unordered_map<std::string, std::vector<float>> & obs)
 {
-  auto memory_info = Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeCPU);
   validate_inputs(obs);
+  if (using_gpu()) {
+    std::lock_guard<std::mutex> gpu_lock(gpu_mtx_);
+    if (using_gpu()) {
+      try {
+        gpu_->run(obs, gpu_action_);
+        std::lock_guard<std::mutex> lock(action_mtx_);
+        action_ = gpu_action_;
+        return action_;
+      } catch (const std::exception & error) {
+        // Keep CUDA teardown out of the control tick. Retry this same frame on CPU.
+        gpu_active_ = false;
+        std::cerr << "[OnnxInference] GPU inference failed: " << error.what()
+                  << "; falling back to CPU" << std::endl;
+      }
+    }
+  }
+  auto memory_info = Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeCPU);
   auto input_tensors = create_input_tensors(obs, memory_info);
 
   // Run inference
@@ -134,9 +170,17 @@ std::vector<float> OnnxInference::run(std::unordered_map<std::string, std::vecto
 void OnnxInference::validate_inputs(
   const std::unordered_map<std::string, std::vector<float>> & obs) const
 {
-  for (const auto & name : input_names_) {
+  for (size_t i = 0; i < input_names_.size(); ++i) {
+    const auto & name = input_names_[i];
     if (obs.find(name) == obs.end()) {
       throw std::runtime_error("Input name " + std::string(name) + " not found in observations.");
+    }
+    const size_t expected_size = static_cast<size_t>(input_sizes_[i]);
+    const size_t actual_size = obs.at(name).size();
+    if (actual_size != expected_size) {
+      throw std::runtime_error(
+        "Input '" + name + "' expects " + std::to_string(expected_size) +
+        " values, received " + std::to_string(actual_size));
     }
   }
 }
@@ -150,14 +194,6 @@ std::vector<Ort::Value> OnnxInference::create_input_tensors(
   for (size_t i = 0; i < input_names_.size(); ++i) {
     const std::string name_str(input_names_[i]);
     auto & input_data = obs.at(name_str);
-    const size_t expected_size = static_cast<size_t>(input_sizes_[i]);
-    const size_t actual_size = input_data.size();
-    if (actual_size != expected_size) {
-      throw std::runtime_error(
-        "Input '" + name_str + "' expects " + std::to_string(expected_size) +
-        " values, received " + std::to_string(actual_size));
-    }
-
     auto input_tensor = Ort::Value::CreateTensor<float>(
       memory_info,
       input_data.data(),

@@ -42,6 +42,29 @@ if(NOT ONNXRUNTIME_INCLUDE_DIR OR NOT ONNXRUNTIME_LIBRARY)
 endif()
 include_directories(${ONNXRUNTIME_INCLUDE_DIR})
 
+# Keep GPU dependencies in a loadable library so CPU-only hosts can always start.
+find_path(TENSORRT_INCLUDE_DIR NvInfer.h)
+find_path(TENSORRT_PARSER_INCLUDE_DIR NvOnnxParser.h)
+find_path(CUDART_INCLUDE_DIR cuda_runtime_api.h HINTS /usr/local/cuda/include)
+find_library(CUDART_LIBRARY cudart HINTS /usr/local/cuda/lib64)
+find_library(TENSORRT_LIBRARY NAMES nvinfer libnvinfer.so.8)
+find_library(TENSORRT_PARSER_LIBRARY nvonnxparser)
+if(TENSORRT_INCLUDE_DIR AND TENSORRT_PARSER_INCLUDE_DIR AND CUDART_INCLUDE_DIR AND
+  CUDART_LIBRARY AND TENSORRT_LIBRARY AND TENSORRT_PARSER_LIBRARY)
+  find_package(OpenSSL REQUIRED)
+  find_package(Protobuf REQUIRED)
+  find_package(ONNX REQUIRED)
+  add_library(ai_sapiens_tensorrt SHARED
+    src/policy/tensorrt/engine_cache.cpp
+    src/policy/tensorrt/gpu_inference.cpp)
+  target_include_directories(ai_sapiens_tensorrt SYSTEM PRIVATE
+    ${TENSORRT_INCLUDE_DIR} ${TENSORRT_PARSER_INCLUDE_DIR} ${CUDART_INCLUDE_DIR})
+  target_link_libraries(ai_sapiens_tensorrt PRIVATE ${CUDART_LIBRARY}
+    ${TENSORRT_LIBRARY} ${TENSORRT_PARSER_LIBRARY} ${ONNXRUNTIME_LIBRARY}
+    onnx_proto protobuf::libprotobuf OpenSSL::Crypto)
+  install(TARGETS ai_sapiens_tensorrt LIBRARY DESTINATION lib)
+endif()
+
 # Include directories
 include_directories(include)
 
@@ -306,6 +329,11 @@ if(BUILD_TESTING)
 
   find_package(ament_cmake_gtest REQUIRED)
   find_package(rcl REQUIRED)
+
+  ament_add_gtest(test_inference_device test/test_inference_device.cpp)
+  target_link_libraries(test_inference_device sim2real_core)
+  target_compile_definitions(test_inference_device PRIVATE
+    POLICY_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/test/data/common/two_joint_policy/policy.onnx")
 
   ament_add_gtest(test_input_gap_monitor test/test_input_gap_monitor.cpp)
   ament_target_dependencies(test_input_gap_monitor rclcpp)
