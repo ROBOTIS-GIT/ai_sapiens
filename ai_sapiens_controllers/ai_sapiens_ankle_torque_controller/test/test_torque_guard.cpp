@@ -17,7 +17,6 @@ namespace
 constexpr double nan_value = std::numeric_limits<double>::quiet_NaN();
 constexpr ai_sapiens_ankle_torque_controller::ProfileSettings settings{
   -47, 1, 96.33};
-constexpr double dt = 0.001;
 constexpr double rad = 0.017453292519943295;
 }  // namespace
 
@@ -28,7 +27,8 @@ TEST(YieldProfile, RejectsMissingInvalidAndUnsafeParameters)
   EXPECT_FALSE(p.configure({}, 1, settings));
   EXPECT_FALSE(p.configure(bins, 0.99, settings));
   EXPECT_FALSE(p.configure(bins, nan_value, settings));
-  for (double value : {0.0, -1.0, 100.0, nan_value}) {
+  EXPECT_FALSE(p.configure(bins, 2000, settings));
+  for (double value : {0.0, 0.009, -1.0, 100.0, nan_value}) {
     bins[40] = value;
     EXPECT_FALSE(p.configure(bins, 1, settings));
     EXPECT_EQ(p.limit(0), 0);
@@ -54,47 +54,26 @@ TEST(YieldProfile, UsesMeasuredAngleBinAndRoundsDown)
   EXPECT_EQ(p.limit(nan_value), 0);
 }
 
-TEST(TorqueGuard, RequiresFreshZeroEchoAndHandlesWrapAndReenable)
+TEST(TorqueGuard, AcceptsRepeatedAnglesAndHoldsLastLimitForInvalidAngles)
 {
   YieldProfile p;
+  std::vector<double> bins(94, 20.0);
+  bins[48] = 7.5;
+  ASSERT_TRUE(p.configure(bins, 1, settings));
   TorqueGuard g;
-  ASSERT_TRUE(p.configure(std::vector<double>(94, 12.0), 1, settings));
-  EXPECT_EQ(g.update(p, 0, 32766, 0, dt), 0);
-  EXPECT_EQ(g.update(p, 0, 32767, 96.33, dt), 0);
-  EXPECT_EQ(g.update(p, 0, 0, 0, dt), 12);
-  EXPECT_EQ(g.update(p, 0, 1, 12, dt), 12);
-  EXPECT_EQ(g.update(p, 0, 2, 96.33, dt), 0);
-  EXPECT_EQ(g.update(p, 0, 3, 96.33, dt), 0);
-  EXPECT_EQ(g.update(p, 0, 4, 0, dt), 12);
-  EXPECT_EQ(g.update(p, 0, 2, 12, dt), 0);
-}
-
-TEST(TorqueGuard, InvalidOrFrozenFeedbackClosesAndMustRearm)
-{
-  YieldProfile p;
-  ASSERT_TRUE(p.configure(std::vector<double>(94, 10.0), 1, settings));
-  TorqueGuard g;
-  auto arm = [&]() {
-      g.reset();
-      EXPECT_EQ(g.update(p, 0, 0, 0, dt), 0);
-      EXPECT_EQ(g.update(p, 0, 1, 0, dt), 10);
-    };
-  arm();
-  for (int i = 0; i < 9; ++i) {
-    EXPECT_EQ(g.update(p, 0, 1, 10, dt), 10);
+  const double next_angle = 1.25 * rad;
+  EXPECT_FALSE(g.update(p, nan_value).has_value());
+  ASSERT_EQ(g.update(p, 0), 20.0);
+  for (int i = 0; i < 500; ++i) {
+    EXPECT_EQ(g.update(p, 0), 20.0);
   }
-  EXPECT_EQ(g.update(p, 0, 1, 10, dt), 0);
-  EXPECT_EQ(g.update(p, 0, 2, 10, dt), 0);
-  EXPECT_EQ(g.update(p, 0, 3, 0, dt), 10);
+  EXPECT_EQ(g.update(p, next_angle), 7.5);
+
   const double inf = std::numeric_limits<double>::infinity();
   for (double angle : {nan_value, inf, -inf}) {
-    arm();
-    EXPECT_EQ(g.update(p, angle, 2, 10, dt), 0);
+    EXPECT_EQ(g.update(p, angle), 7.5);
   }
-  arm();
-  EXPECT_EQ(g.update(p, 0, 2, nan_value, dt), 0);
-  arm();
-  EXPECT_EQ(g.update(p, 0, 2, 10, 0.0021), 0);
+  EXPECT_EQ(g.update(p, 0), 20.0);
 }
 
 TEST(YieldProfile, AcceptsDifferentModelGridAndTorqueRating)

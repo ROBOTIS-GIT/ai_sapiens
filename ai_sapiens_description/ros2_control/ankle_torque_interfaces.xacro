@@ -3,7 +3,6 @@
   <xacro:macro name="ankle_torque_interfaces">
     <command_interface name="Goal Torque"/>
     <state_interface name="Goal Torque"/>
-    <state_interface name="Realtime Tick"/>
   </xacro:macro>
 
   <xacro:macro name="sim_ankle_torque_gpio" params="motor joint">

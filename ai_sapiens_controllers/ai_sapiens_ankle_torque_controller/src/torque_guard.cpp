@@ -12,9 +12,6 @@ namespace ai_sapiens_ankle_torque_controller
 namespace
 {
 constexpr double degrees_per_radian = 57.29577951308232;
-constexpr double command_latency_s = 0.002;       // 1 kHz loop plus one bus period
-constexpr double feedback_timeout_s = 0.010;
-constexpr int tick_modulus = 32768;
 }  // namespace
 
 bool YieldProfile::configure(
@@ -39,6 +36,10 @@ bool YieldProfile::configure(
     const double counts = value * 100.0 / safety_factor;
     const double whole_counts = std::floor(
       std::nextafter(counts, std::numeric_limits<double>::infinity()));
+    if (!std::isfinite(whole_counts) || whole_counts < 1.0) {
+      limits_.clear();
+      return false;
+    }
     limits_.push_back(whole_counts / 100.0);
   }
   return true;
@@ -55,60 +56,14 @@ double YieldProfile::limit(double position_rad) const
   return limits_[static_cast<size_t>(std::clamp(bin, 0.0, last_bin))];
 }
 
-void TorqueGuard::reset()
+std::optional<double> TorqueGuard::update(
+  const YieldProfile & profile, double position_rad)
 {
-  previous_tick_ = -1;
-  age_s_ = 0.0;
-  armed_ = false;
-  previous_limits_ = {};
-}
-
-double TorqueGuard::update(const YieldProfile & profile, double position_rad,
-  double tick_ms, double readback_nm, double period_s)
-{
-  if (!std::isfinite(position_rad) ||
-    !std::isfinite(tick_ms) || tick_ms < 0 || tick_ms >= tick_modulus ||
-    std::trunc(tick_ms) != tick_ms ||
-    !std::isfinite(readback_nm) || readback_nm < 0.0 || readback_nm > profile.settings().max_torque_nm + 0.005 ||
-    !std::isfinite(period_s) || period_s <= 0.0 || period_s > command_latency_s)
-  {
-    reset();
-    return 0.0;
+  const double cap = profile.limit(position_rad);
+  if (cap > 0.0) {
+    last_limit_ = cap;
   }
-
-  const int tick = static_cast<int>(tick_ms);
-  if (previous_tick_ < 0) {
-    previous_tick_ = tick;
-    return 0.0;
-  }
-  const int delta = (tick - previous_tick_ + tick_modulus) % tick_modulus;
-  age_s_ += period_s;
-  if (age_s_ >= feedback_timeout_s || delta > 10) {
-    reset();
-    previous_tick_ = tick;
-    return 0.0;
-  }
-  if (delta > 0) {
-    previous_tick_ = tick;
-    age_s_ = 0.0;
-    // A torque-enable edge can restore the EEPROM ceiling. Require a fresh zero echo
-    // on startup/rearm; allow two in-flight writes during normal operation.
-    if (armed_ && readback_nm > std::max(previous_limits_[0], previous_limits_[1]) + 0.005) {
-      armed_ = false;
-      previous_limits_ = {};
-    }
-    if (!armed_ && readback_nm < 0.005) {
-      armed_ = true;
-    }
-  }
-  const double cap = armed_ ? profile.limit(position_rad) : 0.0;
-  if (armed_ && cap <= 0.0) {
-    reset();
-    return 0.0;
-  }
-  previous_limits_[1] = previous_limits_[0];
-  previous_limits_[0] = cap;
-  return cap;
+  return last_limit_;
 }
 
 }  // namespace ai_sapiens_ankle_torque_controller

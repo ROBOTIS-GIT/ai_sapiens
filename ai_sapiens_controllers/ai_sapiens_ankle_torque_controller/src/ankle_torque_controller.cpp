@@ -7,6 +7,7 @@
 #include <array>
 #include <exception>
 #include <limits>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -24,8 +25,6 @@ using controller_interface::return_type;
 
 namespace
 {
-constexpr size_t states_per_ankle = 3;
-
 template<typename Interfaces>
 size_t find_interface(const Interfaces & interfaces, const std::string & name)
 {
@@ -82,6 +81,7 @@ public:
         "Invalid ankle torque curve, operating range or safety factor");
       return CallbackReturn::ERROR;
     }
+    guard_ = {};
     return CallbackReturn::SUCCESS;
   }
 
@@ -93,12 +93,8 @@ public:
 
   InterfaceConfiguration state_interface_configuration() const override
   {
-    InterfaceConfiguration config{interface_configuration_type::INDIVIDUAL, {}};
-    for (size_t i = 0; i < joints_.size(); ++i) {
-      config.names.insert(config.names.end(), {joints_[i] + "/position",
-        motors_[i] + "/Realtime Tick", motors_[i] + "/Goal Torque"});
-    }
-    return config;
+    return {interface_configuration_type::INDIVIDUAL,
+      {joints_[0] + "/position", joints_[1] + "/position"}};
   }
 
   CallbackReturn on_activate(const rclcpp_lifecycle::State &) override
@@ -111,59 +107,60 @@ public:
         return CallbackReturn::ERROR;
       }
     }
-    if (!write_zero()) {
-      return CallbackReturn::ERROR;
-    }
     for (size_t i = 0; i < states.size(); ++i) {
       input_[i] = find_interface(state_interfaces_, states[i]);
       if (input_[i] == state_interfaces_.size()) {
         return CallbackReturn::ERROR;
       }
     }
-    guard_ = {};
+    std::array<double, 2> initial{};
+    for (size_t side = 0; side < joints_.size(); ++side) {
+      const auto cap = read_limit(side);
+      if (!cap) {
+        RCLCPP_ERROR(get_node()->get_logger(), "No valid position for %s",
+          joints_[side].c_str());
+        return CallbackReturn::FAILURE;
+      }
+      initial[side] = *cap;
+    }
+    for (size_t side = 0; side < initial.size(); ++side) {
+      if (!command_interfaces_[output_[side]].set_value(initial[side])) {
+        return CallbackReturn::ERROR;
+      }
+    }
     return CallbackReturn::SUCCESS;
   }
 
   CallbackReturn on_deactivate(const rclcpp_lifecycle::State &) override
   {
-    guard_ = {};
-    return write_zero() ? CallbackReturn::SUCCESS : CallbackReturn::ERROR;
+    // Releasing the interfaces leaves the last commanded limits in effect.
+    return CallbackReturn::SUCCESS;
   }
 
-  return_type update(const rclcpp::Time &, const rclcpp::Duration & period) override
-  {
-    for (size_t side = 0; side < joints_.size(); ++side) {
-      const auto read = [&](size_t field) {
-        return state_interfaces_[input_[side * states_per_ankle + field]].get_optional<double>()
-               .value_or(std::numeric_limits<double>::quiet_NaN());
-      };
-      const double cap = guard_[side].update(
-        profile_, read(0), read(1), read(2), period.seconds());
-      if (!command_interfaces_[output_[side]].set_value(cap)) {
-        write_zero();
-        return return_type::ERROR;
-      }
-    }
-    return return_type::OK;
-  }
-
-private:
-  bool write_zero()
+  return_type update(const rclcpp::Time &, const rclcpp::Duration &) override
   {
     bool ok = true;
-    for (size_t i : output_) {
-      if (!command_interfaces_[i].set_value(0.0)) {
+    for (size_t side = 0; side < joints_.size(); ++side) {
+      const auto cap = read_limit(side);
+      if (!cap || !command_interfaces_[output_[side]].set_value(*cap)) {
         ok = false;
       }
     }
-    return ok;
+    return ok ? return_type::OK : return_type::ERROR;
+  }
+
+private:
+  std::optional<double> read_limit(size_t side)
+  {
+    const auto position = state_interfaces_[input_[side]].get_optional<double>();
+    return guard_[side].update(profile_, position.value_or(std::numeric_limits<double>::quiet_NaN()));
   }
 
   std::array<std::string, 2> joints_, motors_;
   YieldProfile profile_;
   std::array<TorqueGuard, 2> guard_;
   std::array<size_t, 2> output_{};
-  std::array<size_t, 2 * states_per_ankle> input_{};
+  std::array<size_t, 2> input_{};
 };
 
 }  // namespace ai_sapiens_ankle_torque_controller

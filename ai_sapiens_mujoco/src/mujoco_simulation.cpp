@@ -200,8 +200,11 @@ double MujocoSimulation::set_torque_limit(std::size_t joint_index, double magnit
 {
   std::lock_guard<std::mutex> lock(mutex_);
   const int aid = act_id_.at(joint_index);
-  const double limit = std::isfinite(magnitude_nm) ?
-    std::clamp(magnitude_nm, 0.0, model_torque_limits_[joint_index]) : 0.0;
+  if (!std::isfinite(magnitude_nm) || magnitude_nm < 0.0) {
+    return model_->actuator_forcelimited[aid] ?
+      model_->actuator_forcerange[2 * aid + 1] : model_torque_limits_[joint_index];
+  }
+  const double limit = std::min(magnitude_nm, model_torque_limits_[joint_index]);
   // MuJoCo enforces this after applying the affine bias, including both PD and feedforward.
   model_->actuator_forcelimited[aid] = 1;
   model_->actuator_forcerange[2 * aid] = -limit;

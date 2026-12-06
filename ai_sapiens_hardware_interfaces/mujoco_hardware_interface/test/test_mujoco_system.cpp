@@ -100,7 +100,8 @@ TEST_F(MujocoSystemTest, GoalTorqueLimitsFullEffortAtEachAnkle)
   auto left = rm.claim_command_interface("dxl25/Goal Torque");
   auto right = rm.claim_command_interface("dxl35/Goal Torque");
   auto echo = rm.claim_state_interface("dxl25/Goal Torque");
-  auto tick = rm.claim_state_interface("dxl25/Realtime Tick");
+  EXPECT_FALSE(rm.state_interface_exists("dxl25/Realtime Tick"));
+  EXPECT_FALSE(rm.state_interface_exists("dxl35/Realtime Tick"));
   auto effort_l = rm.claim_state_interface("left_ankle_pitch_joint/effort");
   auto effort_r = rm.claim_state_interface("right_ankle_pitch_joint/effort");
   auto target = rm.claim_command_interface("left_ankle_pitch_joint/position");
@@ -125,14 +126,21 @@ TEST_F(MujocoSystemTest, GoalTorqueLimitsFullEffortAtEachAnkle)
   ASSERT_TRUE(right.set_value(9.0));
   step();
   EXPECT_DOUBLE_EQ(echo.get_optional().value(), 4.5);
-  EXPECT_GT(tick.get_optional().value(), 0);
   EXPECT_NEAR(effort_l.get_optional().value(), 4.5, 1e-6);
   EXPECT_NEAR(effort_r.get_optional().value(), -9.0, 1e-6);
   ASSERT_TRUE(left.set_value(std::numeric_limits<double>::quiet_NaN()));
   ASSERT_TRUE(right.set_value(140.0));
   step();
-  EXPECT_DOUBLE_EQ(effort_l.get_optional().value(), 0.0);
+  EXPECT_DOUBLE_EQ(echo.get_optional().value(), 4.5);
+  EXPECT_NEAR(effort_l.get_optional().value(), 4.5, 1e-6);
   EXPECT_NEAR(effort_r.get_optional().value(), -96.864, 1e-6);
+  ASSERT_TRUE(left.set_value(-1.0));
+  step();
+  EXPECT_DOUBLE_EQ(echo.get_optional().value(), 4.5);
+  ASSERT_TRUE(left.set_value(0.0));
+  step();
+  EXPECT_DOUBLE_EQ(echo.get_optional().value(), 0.0);
+  EXPECT_DOUBLE_EQ(effort_l.get_optional().value(), 0.0);
 }
 
 TEST_F(MujocoSystemTest, GantryServices)

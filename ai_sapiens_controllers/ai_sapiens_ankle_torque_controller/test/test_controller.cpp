@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -44,16 +45,17 @@ TEST(AnkleTorqueController, WritesIndependentCeilingsUsingNamedInterfaces)
   EXPECT_EQ(ctrl->command_interface_configuration().names,
     (std::vector<std::string>{"dxl25/Goal Torque", "dxl35/Goal Torque"}));
 
+  EXPECT_EQ(ctrl->state_interface_configuration().names,
+    (std::vector<std::string>{"left_ankle_pitch_joint/position", "right_ankle_pitch_joint/position"}));
+
   std::array<double, 2> cap{96.33, 96.33};
-  std::array<double, 2> q{-0.3, 0.3}, tick{}, echo{};
+  std::array<double, 2> q{-0.3, 0.3};
   std::vector<hardware_interface::CommandInterface> commands;
   std::vector<hardware_interface::StateInterface> states;
   for (int i : {1, 0}) {
     const std::string j = i == 0 ? "left_ankle_pitch_joint" : "right_ankle_pitch_joint";
     const std::string dxl = i == 0 ? "dxl25" : "dxl35";
     commands.emplace_back(dxl, "Goal Torque", &cap[i]);
-    states.emplace_back(dxl, "Goal Torque", &echo[i]);
-    states.emplace_back(dxl, "Realtime Tick", &tick[i]);
     states.emplace_back(j, "position", &q[i]);
   }
   std::vector<hardware_interface::LoanedCommandInterface> cmd_if;
@@ -61,38 +63,37 @@ TEST(AnkleTorqueController, WritesIndependentCeilingsUsingNamedInterfaces)
   for (auto & h : commands) {cmd_if.emplace_back(h);}
   for (auto & h : states) {state_if.emplace_back(h);}
   ctrl->assign_interfaces(std::move(cmd_if), std::move(state_if));
+  const double missing = std::numeric_limits<double>::quiet_NaN();
+  q[1] = missing;
+  EXPECT_EQ(ctrl->on_activate(state), CallbackReturn::FAILURE);
+  EXPECT_EQ(cap, (std::array<double, 2>{96.33, 96.33}));
+  q[1] = 0.3;
   ASSERT_EQ(ctrl->on_activate(state), CallbackReturn::SUCCESS);
-  EXPECT_EQ(cap, (std::array<double, 2>{0, 0}));
-  auto step = [&]() {
-      ASSERT_EQ(ctrl->update(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.001)), return_type::OK);
+  EXPECT_EQ(cap, (std::array<double, 2>{20, 8}));
+
+  auto step = [&](double dt) {
+      EXPECT_EQ(ctrl->update(rclcpp::Time(0), rclcpp::Duration::from_seconds(dt)), return_type::OK);
     };
-  step();
-  echo[1] = 96.33;
-  tick = {1, 1};
-  step();
-  EXPECT_EQ(cap, (std::array<double, 2>{20, 0}));
-  echo = {20, 0};
-  tick = {2, 2};
-  step();
-  EXPECT_EQ(cap, (std::array<double, 2>{20, 8}));
-  echo[1] = 8;
-  // Cross the angle-bin boundary in one tick with no velocity state interface.
-  q[0] = 0.02;
-  tick = {3, 3};
-  step();
-  EXPECT_EQ(cap, (std::array<double, 2>{8, 8}));
-  echo[0] = 8;
-  q = {0.83, -0.83};
-  tick = {4, 4};
-  step();
+  q = {0.02, -0.3};
+  step(0.0021);
   EXPECT_EQ(cap, (std::array<double, 2>{8, 20}));
-  echo = cap;
-  q = {-0.3, 0.3};
-  tick = {5, 5};
-  step();
+  for (int i = 0; i < 500; ++i) {
+    step(0.001);
+    ASSERT_EQ(cap, (std::array<double, 2>{8, 20}));
+  }
+  q = {missing, 0.3};
+  step(0.050);
+  EXPECT_EQ(cap, (std::array<double, 2>{8, 8}));
+  q = {-0.3, missing};
+  step(0.004);
   EXPECT_EQ(cap, (std::array<double, 2>{20, 8}));
+  q = {0.3, -0.3};
+  step(0.001);
+  EXPECT_EQ(cap, (std::array<double, 2>{8, 20}));
   ASSERT_EQ(ctrl->on_deactivate(state), CallbackReturn::SUCCESS);
-  EXPECT_EQ(cap, (std::array<double, 2>{0, 0}));
+  EXPECT_EQ(cap, (std::array<double, 2>{8, 20}));
+  ASSERT_EQ(ctrl->on_activate(state), CallbackReturn::SUCCESS);
+  EXPECT_EQ(cap, (std::array<double, 2>{8, 20}));
   ctrl->release_interfaces();
   ctrl.reset();
   rclcpp::shutdown();

@@ -4,7 +4,7 @@
 #ifndef AI_SAPIENS_ANKLE_TORQUE_CONTROLLER__TORQUE_GUARD_HPP_
 #define AI_SAPIENS_ANKLE_TORQUE_CONTROLLER__TORQUE_GUARD_HPP_
 
-#include <array>
+#include <optional>
 #include <vector>
 
 namespace ai_sapiens_ankle_torque_controller
@@ -21,7 +21,6 @@ class YieldProfile
 {
 public:
   bool configure(const std::vector<double> & bins, double safety_factor, const ProfileSettings & settings);
-  const ProfileSettings & settings() const {return settings_;}
   double limit(double position_rad) const;
 
 private:
@@ -32,15 +31,10 @@ private:
 class TorqueGuard
 {
 public:
-  double update(const YieldProfile & profile, double position_rad,
-    double tick_ms, double readback_nm, double period_s);
-  void reset();
+  std::optional<double> update(const YieldProfile & profile, double position_rad);
 
 private:
-  int previous_tick_{-1};
-  double age_s_{0.0};
-  bool armed_{false};
-  std::array<double, 2> previous_limits_{};
+  std::optional<double> last_limit_;
 };
 
 }  // namespace ai_sapiens_ankle_torque_controller
