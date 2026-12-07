@@ -84,6 +84,7 @@
         <param name="ID">1</param>
         <param name="Drive Mode">65</param>
         <param name="Operating Mode">6</param>
+        <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
@@ -104,6 +105,7 @@
         <param name="ID">2</param>
         <param name="Drive Mode">64</param>
         <param name="Operating Mode">6</param>
+        <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
@@ -124,6 +126,7 @@
         <param name="ID">3</param>
         <param name="Drive Mode">65</param>
         <param name="Operating Mode">6</param>
+        <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
@@ -144,6 +147,7 @@
         <param name="ID">4</param>
         <param name="Drive Mode">65</param>
         <param name="Operating Mode">6</param>
+        <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
@@ -164,6 +168,7 @@
         <param name="ID">5</param>
         <param name="Drive Mode">64</param>
         <param name="Operating Mode">6</param>
+        <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
