@@ -43,17 +43,42 @@ endif()
 include_directories(${ONNXRUNTIME_INCLUDE_DIR})
 
 # Keep GPU dependencies in a loadable library so CPU-only hosts can always start.
+# Missing pieces only drop the GPU backend; the node then falls back to CPU at runtime.
 find_path(TENSORRT_INCLUDE_DIR NvInfer.h)
 find_path(TENSORRT_PARSER_INCLUDE_DIR NvOnnxParser.h)
 find_path(CUDART_INCLUDE_DIR cuda_runtime_api.h HINTS /usr/local/cuda/include)
 find_library(CUDART_LIBRARY cudart HINTS /usr/local/cuda/lib64)
-find_library(TENSORRT_LIBRARY NAMES nvinfer libnvinfer.so.8)
+find_library(TENSORRT_LIBRARY nvinfer)
 find_library(TENSORRT_PARSER_LIBRARY nvonnxparser)
-if(TENSORRT_INCLUDE_DIR AND TENSORRT_PARSER_INCLUDE_DIR AND CUDART_INCLUDE_DIR AND
-  CUDART_LIBRARY AND TENSORRT_LIBRARY AND TENSORRT_PARSER_LIBRARY)
-  find_package(OpenSSL REQUIRED)
-  find_package(Protobuf REQUIRED)
-  find_package(ONNX REQUIRED)
+if(TENSORRT_LIBRARY OR TENSORRT_INCLUDE_DIR)
+  # The engine cache hashes ONNX models with OpenSSL after parsing them with ONNX protobuf.
+  find_package(OpenSSL QUIET)
+  find_package(Protobuf QUIET)
+  find_package(ONNX QUIET)
+endif()
+set(TENSORRT_BACKEND_MISSING)
+foreach(requirement TENSORRT_INCLUDE_DIR TENSORRT_PARSER_INCLUDE_DIR CUDART_INCLUDE_DIR
+    CUDART_LIBRARY TENSORRT_LIBRARY TENSORRT_PARSER_LIBRARY)
+  if(NOT ${requirement})
+    list(APPEND TENSORRT_BACKEND_MISSING ${requirement})
+  endif()
+endforeach()
+foreach(package OpenSSL Protobuf ONNX)
+  if(NOT ${package}_FOUND)
+    list(APPEND TENSORRT_BACKEND_MISSING ${package})
+  endif()
+endforeach()
+# The backend uses TensorRT 10+ APIs, where every network is explicit-batch.
+if(TENSORRT_INCLUDE_DIR AND EXISTS "${TENSORRT_INCLUDE_DIR}/NvInferVersion.h")
+  file(READ "${TENSORRT_INCLUDE_DIR}/NvInferVersion.h" TENSORRT_VERSION_HEADER)
+  string(REGEX MATCH "define (TRT_MAJOR_ENTERPRISE|NV_TENSORRT_MAJOR) ([0-9]+)"
+    TENSORRT_MAJOR_DEFINE "${TENSORRT_VERSION_HEADER}")
+  if(NOT CMAKE_MATCH_2 OR CMAKE_MATCH_2 LESS 10)
+    list(APPEND TENSORRT_BACKEND_MISSING "TensorRT>=10 (found ${CMAKE_MATCH_2})")
+  endif()
+endif()
+if(NOT TENSORRT_BACKEND_MISSING)
+  message(STATUS "TensorRT GPU backend enabled")
   add_library(ai_sapiens_tensorrt SHARED
     src/policy/tensorrt/engine_cache.cpp
     src/policy/tensorrt/gpu_inference.cpp)
@@ -63,6 +88,10 @@ if(TENSORRT_INCLUDE_DIR AND TENSORRT_PARSER_INCLUDE_DIR AND CUDART_INCLUDE_DIR A
     ${TENSORRT_LIBRARY} ${TENSORRT_PARSER_LIBRARY} ${ONNXRUNTIME_LIBRARY}
     onnx_proto protobuf::libprotobuf OpenSSL::Crypto Threads::Threads)
   install(TARGETS ai_sapiens_tensorrt LIBRARY DESTINATION lib)
+elseif(TENSORRT_LIBRARY OR TENSORRT_INCLUDE_DIR)
+  message(WARNING "TensorRT GPU backend disabled; missing: ${TENSORRT_BACKEND_MISSING}")
+else()
+  message(STATUS "TensorRT not found; building the CPU-only inference backend")
 endif()
 
 # Include directories

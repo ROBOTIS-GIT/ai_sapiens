@@ -1,25 +1,32 @@
 #!/usr/bin/env bash
-# Build-container dependencies for Jetson Orin NX (L4T R36.3, JetPack 6.0).
+# Build-container dependencies for the TensorRT backend on Jetson Orin with
+# L4T R39.2 (JetPack 7). The container uses the host's CUDA 13.2 driver, so only
+# TensorRT and the CUDA runtime come from NVIDIA's Jetson repository.
 set -euo pipefail
+l4t_release=r39.2
+tensorrt_version=11.4.1.31-1+cuda13.4  # The TensorRT that NVIDIA ships for this release.
+cuda_version=13-2
+
+if [ "$(dpkg --print-architecture)" != arm64 ]; then
+  echo "This script installs the Jetson (arm64) TensorRT backend" >&2
+  exit 1
+fi
+
 key=/usr/share/keyrings/nvidia-jetson.asc
 curl -fsSL --retry 3 https://repo.download.nvidia.com/jetson/jetson-ota-public.asc -o "$key"
-for repo in common t234; do
-  echo "deb [arch=arm64 signed-by=$key] https://repo.download.nvidia.com/jetson/$repo r36.3 main"
-done > /etc/apt/sources.list.d/jetson-tensorrt.list
+echo "deb [arch=arm64 signed-by=$key] https://repo.download.nvidia.com/jetson/common $l4t_release main" \
+  > /etc/apt/sources.list.d/jetson-tensorrt.list
 apt-get update
-apt-get install -y --no-install-recommends libnvinfer-plugin8 libnvonnxparsers8 libnvinfer-headers-dev \
-  cuda-cudart-dev-12-2 cuda-crt-12-2 cuda-nvrtc-12-2 libcudla-12-2 \
+apt-get install -y --no-install-recommends \
+  "libnvinfer11=$tensorrt_version" "libnvinfer-headers-dev=$tensorrt_version" \
+  "libnvinfer-safe-headers-dev=$tensorrt_version" "libnvinfer-dev=$tensorrt_version" \
+  "libnvonnxparsers11=$tensorrt_version" "libnvonnxparsers-dev=$tensorrt_version" \
+  "cuda-cudart-dev-$cuda_version" "cuda-crt-$cuda_version" \
   libonnx-dev libprotobuf-dev libssl-dev
+# Keep a later apt upgrade from replacing the validated TensorRT build.
+apt-mark hold libnvinfer11 libnvinfer-headers-dev libnvinfer-safe-headers-dev libnvinfer-dev \
+  libnvonnxparsers11 libnvonnxparsers-dev
 
-# The parser headers and DLA compiler are shipped with packages whose install
-# dependencies include the static SDK or the host BSP. Extract their payloads
-# in the container without installing a Jetson board-support package.
-tmp_dir="$(mktemp -d)"
-trap 'rm -rf "$tmp_dir"' EXIT
-cd "$tmp_dir"
-apt-get download libnvonnxparsers-dev nvidia-l4t-dla-compiler
-for package in ./*.deb; do
-  dpkg-deb -x "$package" /
-done
-echo /usr/lib/aarch64-linux-gnu/nvidia > /etc/ld.so.conf.d/jetson-tensorrt.conf
+# The CUDA packages install under /usr/local/cuda, which the loader does not search.
+echo /usr/local/cuda/lib64 > /etc/ld.so.conf.d/ai-sapiens-cuda.conf
 ldconfig

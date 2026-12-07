@@ -29,6 +29,7 @@
 #include <memory>
 #include <mutex>
 #include <numeric>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -89,8 +90,56 @@ Dims dimensions(const std::vector<int64_t> & shape)
   return dims;
 }
 
-// TensorRT 8.6 requires constant Slice axes. Basic ONNX Runtime folding
-// resolves axes exported through Unsqueeze without introducing ORT-only operators.
+// Bump when a builder setting outside policy_engine_target() changes the policy engine.
+constexpr char kPolicyBuildRevision[] = "fp32-batch1-v2";
+constexpr size_t kPolicyWorkspaceBytes = 256ULL << 20;
+
+// Builder objects for one explicit-batch network. TensorRT 10+ builds FP32 by default.
+struct NetworkBuild
+{
+  explicit NetworkBuild(size_t workspace_bytes)
+  : builder(createInferBuilder(logger()))
+  {
+    require(builder != nullptr, "cannot create builder");
+    network.reset(builder->createNetworkV2(0));
+    require(network != nullptr, "cannot create network");
+    config.reset(builder->createBuilderConfig());
+    require(config != nullptr, "cannot create builder configuration");
+    config->setMemoryPoolLimit(MemoryPoolType::kWORKSPACE, workspace_bytes);
+  }
+
+  std::unique_ptr<IHostMemory> serialize(const std::string & what)
+  {
+    std::unique_ptr<IHostMemory> plan(builder->buildSerializedNetwork(*network, *config));
+    require(plan != nullptr, what + " build failed");
+    return plan;
+  }
+
+  std::unique_ptr<IBuilder> builder;
+  std::unique_ptr<INetworkDefinition> network;
+  std::unique_ptr<IBuilderConfig> config;
+};
+
+// Everything besides the model that changes a built policy engine: builder settings,
+// library versions and the GPU. The engine cache key includes it.
+std::string policy_engine_target()
+{
+  int device, driver, runtime;
+  cudaDeviceProp props{};
+  check(cudaGetDevice(&device));
+  check(cudaGetDeviceProperties(&props, device));
+  check(cudaDriverGetVersion(&driver));
+  check(cudaRuntimeGetVersion(&runtime));
+  std::ostringstream target;
+  target << kPolicyBuildRevision << ":workspace=" << kPolicyWorkspaceBytes
+         << ":tensorrt=" << getInferLibVersion() << ":driver=" << driver << ":cuda=" << runtime
+         << ":onnxruntime=" << OrtGetApiBase()->GetVersionString() << ":gpu=" << props.name << ":";
+  target.write(props.uuid.bytes, sizeof(props.uuid.bytes));
+  return target.str();
+}
+
+// Basic ONNX Runtime folding resolves Slice axes exported through Unsqueeze into constants
+// without introducing ORT-only operators, which keeps the parsed graph simple for TensorRT.
 class FoldedModel
 {
 public:
@@ -105,8 +154,10 @@ public:
     std::error_code error;
     std::filesystem::remove_all(directory_, error);
   }
+  FoldedModel(const FoldedModel &) = delete;
+  FoldedModel & operator=(const FoldedModel &) = delete;
 
-  std::string save(const std::string & model) const
+  std::vector<char> fold(const std::string & model) const
   {
     const auto path = (directory_ / "policy.onnx").string();
     Ort::Env env(ORT_LOGGING_LEVEL_WARNING, "tensorrt_export");
@@ -115,46 +166,45 @@ public:
     options.SetGraphOptimizationLevel(ORT_ENABLE_BASIC);
     options.SetOptimizedModelFilePath(path.c_str());
     Ort::Session fold(env, model.c_str(), options);
-    return path;
+    std::ifstream folded(path, std::ios::ate | std::ios::binary);
+    folded.exceptions(std::ios::badbit | std::ios::failbit);
+    std::vector<char> bytes(static_cast<size_t>(folded.tellg()));
+    folded.seekg(0);
+    folded.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    return bytes;
   }
 
 private:
   std::filesystem::path directory_;
 };
 
-std::unique_ptr<IHostMemory> build_engine(
-  const std::string & path, Logger & logger,
-  const std::vector<std::string> & names, const std::vector<std::vector<int64_t>> & shapes)
+// The parser owns the parsed weights, so it must outlive the engine build.
+std::unique_ptr<nvonnxparser::IParser> parse_policy(
+  INetworkDefinition & network, const std::string & model)
 {
-  std::unique_ptr<IBuilder> builder(createInferBuilder(logger));
-  require(builder != nullptr, "cannot create builder");
-  std::unique_ptr<INetworkDefinition> network(builder->createNetworkV2(
-      1U << static_cast<unsigned>(NetworkDefinitionCreationFlag::kEXPLICIT_BATCH)));
-  require(network != nullptr, "cannot create network");
-  std::unique_ptr<nvonnxparser::IParser> parser(nvonnxparser::createParser(*network, logger));
+  std::unique_ptr<nvonnxparser::IParser> parser(nvonnxparser::createParser(network, logger()));
   require(parser != nullptr, "cannot create ONNX parser");
-  FoldedModel staging;
-  std::ifstream folded(staging.save(path), std::ios::ate | std::ios::binary);
-  folded.exceptions(std::ios::badbit | std::ios::failbit);
-  std::vector<char> bytes(static_cast<size_t>(folded.tellg()));
-  folded.seekg(0);
-  folded.read(bytes.data(), bytes.size());
+  const auto folded = FoldedModel().fold(model);
   // Folding preserves references to the original model's external weight files.
-  const auto original = std::filesystem::absolute(path).string();
-  if (!parser->parse(bytes.data(), bytes.size(), original.c_str())) {
+  const auto original = std::filesystem::absolute(model).string();
+  if (!parser->parse(folded.data(), folded.size(), original.c_str())) {
     const auto * reason = parser->getNbErrors() ? parser->getError(0) : nullptr;
-    throw std::runtime_error("TensorRT cannot parse " + path + ": " +
+    throw std::runtime_error("TensorRT cannot parse " + model + ": " +
             (reason ? reason->desc() : "unknown parser error"));
   }
-  std::unique_ptr<IBuilderConfig> config(builder->createBuilderConfig());
-  require(config != nullptr, "cannot create configuration");
-  config->setFlag(BuilderFlag::kFP16);
-  config->setMemoryPoolLimit(MemoryPoolType::kWORKSPACE, 256ULL << 20);
-  auto * profile = builder->createOptimizationProfile();  // Owned by the builder.
+  return parser;
+}
+
+// Policies run one observation at a time, so a dynamic batch dimension is fixed to one.
+void fix_dynamic_batch(
+  NetworkBuild & build, const std::vector<std::string> & names,
+  const std::vector<std::vector<int64_t>> & shapes)
+{
+  auto * profile = build.builder->createOptimizationProfile();  // Owned by the builder.
   require(profile != nullptr, "cannot create profile");
   bool dynamic = false;
-  for (int i = 0; i < network->getNbInputs(); ++i) {
-    const auto * input = network->getInput(i);
+  for (int i = 0; i < build.network->getNbInputs(); ++i) {
+    const auto * input = build.network->getInput(i);
     const auto dims = input->getDimensions();
     if (std::find(dims.d, dims.d + dims.nbDims, -1) == dims.d + dims.nbDims) {
       continue;
@@ -170,11 +220,18 @@ std::unique_ptr<IHostMemory> build_engine(
     }
   }
   if (dynamic) {
-    require(config->addOptimizationProfile(profile) >= 0, "cannot add batch profile");
+    require(build.config->addOptimizationProfile(profile) >= 0, "cannot add batch profile");
   }
-  std::unique_ptr<IHostMemory> plan(builder->buildSerializedNetwork(*network, *config));
-  require(plan != nullptr, "FP16 engine build failed");
-  return plan;
+}
+
+std::unique_ptr<IHostMemory> build_policy_engine(
+  const std::string & model, const std::vector<std::string> & names,
+  const std::vector<std::vector<int64_t>> & shapes)
+{
+  NetworkBuild build(kPolicyWorkspaceBytes);
+  const auto parser = parse_policy(*build.network, model);
+  fix_dynamic_batch(build, names, shapes);
+  return build.serialize("FP32 policy engine");
 }
 
 struct Buffer
@@ -195,25 +252,18 @@ struct Buffer
 };
 
 constexpr int32_t kWakeElements = 16;
+constexpr size_t kWakeWorkspaceBytes = 1ULL << 20;
 
 std::unique_ptr<ICudaEngine> build_wake_engine(IRuntime & runtime)
 {
-  std::unique_ptr<IBuilder> builder(createInferBuilder(logger()));
-  require(builder != nullptr, "cannot create wake-up builder");
-  std::unique_ptr<INetworkDefinition> network(builder->createNetworkV2(
-      1U << static_cast<unsigned>(NetworkDefinitionCreationFlag::kEXPLICIT_BATCH)));
-  require(network != nullptr, "cannot create wake-up network");
-  auto * input = network->addInput("wake_in", DataType::kFLOAT, Dims2{1, kWakeElements});
+  NetworkBuild build(kWakeWorkspaceBytes);
+  auto * input = build.network->addInput("wake_in", DataType::kFLOAT, Dims2{1, kWakeElements});
   require(input != nullptr, "cannot add wake-up input");
-  auto * relu = network->addActivation(*input, ActivationType::kRELU);
+  auto * relu = build.network->addActivation(*input, ActivationType::kRELU);
   require(relu != nullptr, "cannot add wake-up layer");
   relu->getOutput(0)->setName("wake_out");
-  network->markOutput(*relu->getOutput(0));
-  std::unique_ptr<IBuilderConfig> config(builder->createBuilderConfig());
-  require(config != nullptr, "cannot create wake-up configuration");
-  config->setMemoryPoolLimit(MemoryPoolType::kWORKSPACE, 1ULL << 20);
-  std::unique_ptr<IHostMemory> plan(builder->buildSerializedNetwork(*network, *config));
-  require(plan != nullptr, "wake-up engine build failed");
+  build.network->markOutput(*relu->getOutput(0));
+  const auto plan = build.serialize("wake-up engine");
   std::unique_ptr<ICudaEngine> engine(runtime.deserializeCudaEngine(plan->data(), plan->size()));
   require(engine != nullptr, "cannot load wake-up engine");
   return engine;
@@ -337,21 +387,11 @@ public:
     const std::vector<int64_t> & output_shape)
   : names_(names)
   {
-    cudaDeviceProp props{};
-    int index, driver, cuda_version;
-    check(cudaGetDevice(&index));
-    check(cudaGetDeviceProperties(&props, index));
-    check(cudaDriverGetVersion(&driver));
-    check(cudaRuntimeGetVersion(&cuda_version));
-    std::string target = "fp16-batch1-workspace256-v1:" +
-      std::to_string(getInferLibVersion()) + ":" + std::to_string(driver) + ":" +
-      std::to_string(cuda_version) + ":" + props.name + ":";
-    target += OrtGetApiBase()->GetVersionString();
-    target.append(props.uuid.bytes, sizeof(props.uuid.bytes));
+    require_tensorrt_support(path);
     runtime_.reset(createInferRuntime(logger()));
     require(runtime_ != nullptr, "cannot create runtime");
-    engine_ = load_engine(path, target, *runtime_, [&]() {
-          return build_engine(path, logger(), names, shapes);
+    engine_ = load_engine(path, policy_engine_target(), *runtime_, [&]() {
+          return build_policy_engine(path, names, shapes);
       });
     context_.reset(engine_->createExecutionContext());
     require(context_ != nullptr, "cannot create execution context");

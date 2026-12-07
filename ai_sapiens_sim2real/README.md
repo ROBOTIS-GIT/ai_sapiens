@@ -236,33 +236,23 @@ ros2 launch ai_sapiens_sim2real ai_sapiens_sim2real.launch.py robot:=k1
 
 ### Inference device
 
-The same ONNX policy works with either device. The node prepares a CPU session
-with full graph optimization, two intra-op threads, sequential execution, and
-worker spinning disabled. With the default `device:=gpu`, it also loads the
-TensorRT backend, builds a batch-one FP16 engine for the policy, and warms it
-up before starting control. The node logs the active device per policy. If GPU
-initialization or execution fails, it logs the reason and uses the CPU session
-for that policy. Policies with runtime-dependent Gather indices stay on CPU to
-preserve bounds errors and the controller's action fault handling. Use `device:=cpu` to skip GPU initialization entirely.
+With the default `device:=gpu`, each policy runs a TensorRT FP32 engine and
+falls back to ONNX Runtime on CPU if the GPU is unavailable or fails. The node
+logs the active device per policy. `device:=cpu` uses ONNX Runtime only.
 
-Engines persist under `$XDG_CACHE_HOME/ai_sapiens_sim2real/tensorrt` (default
-`~/.cache/ai_sapiens_sim2real/tensorrt`). The cache key includes the ONNX
-contents, external weights, GPU identity, TensorRT/CUDA versions, and builder
-settings. Concurrent starts share a lock. Docker Compose mounts this cache in
-a named volume across container replacements.
+The first start after adding or changing a policy builds its engine, which
+takes a few seconds per policy on K1. Engines are cached under
+`~/.cache/ai_sapiens_sim2real/tensorrt`, kept in a Docker volume.
 
-The arm64 Docker build installs the JetPack 6.0 / L4T R36.3 TensorRT SDK used
-on K1. Use `--build-arg INSTALL_JETSON_TENSORRT=0` for a CPU-only image.
-Native builds enable the backend when the TensorRT and ONNX parser development
-libraries and CUDA runtime SDK are found. They also require the ONNX protobuf,
-Protobuf and OpenSSL development packages. CPU-only builds use ONNX Runtime.
+The arm64 image installs TensorRT 11.4 for L4T R39.2. Build with
+`--build-arg INSTALL_JETSON_TENSORRT=0` for a CPU-only image.
 
 Useful launch arguments include:
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `robot` | `k1` | Selects `config/<robot>_config.yaml`. |
-| `device` | `gpu` | Prefer TensorRT FP16 or select ONNX Runtime FP32 with `device:=cpu`. |
+| `device` | `gpu` | Prefer TensorRT FP32 or select ONNX Runtime with `device:=cpu`. |
 | `imu_topic` | `/imu_sensor_broadcaster/imu` | Required IMU input. |
 | `joint_states_topic` | `/joint_states` | Required joint feedback. |
 | `control_rate` | `1000.0` | Command loop rate in Hz. |

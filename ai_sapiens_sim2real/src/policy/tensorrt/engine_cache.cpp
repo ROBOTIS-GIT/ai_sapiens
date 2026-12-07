@@ -20,9 +20,11 @@
 #include <unistd.h>
 
 #include <array>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <memory>
@@ -64,42 +66,22 @@ std::string digest(const void * data, size_t size)
   return result.str();
 }
 
-// TensorRT can return zero for out-of-bounds Gather indices. ORT reports
-// an inference error, which the controller counts against its fault budget.
-void check_gather_indices(const onnx::GraphProto & graph)
+onnx::ModelProto parse_model(const std::vector<char> & bytes)
 {
-  std::set<std::string> constants;
-  for (const auto & tensor : graph.initializer()) {
-    constants.insert(tensor.name());
+  onnx::ModelProto model;
+  if (!model.ParseFromArray(bytes.data(), static_cast<int>(bytes.size()))) {
+    throw std::runtime_error("Cannot read ONNX model");
   }
-  for (const auto & node : graph.node()) {
-    if (node.op_type() == "Constant") {
-      constants.insert(node.output().begin(), node.output().end());
-    }
-    if ((node.op_type() == "Gather" || node.op_type() == "GatherElements" ||
-      node.op_type() == "GatherND") && node.input_size() >= 2 && !constants.count(node.input(1)))
-    {
-      throw std::runtime_error("runtime Gather indices require CPU bounds checking");
-    }
-  }
+  return model;
 }
 
-// External initializers may also occur in nested graphs, functions and sparse tensors.
-void inspect_model(
-  const google::protobuf::Message & message, std::set<std::string> & files)
+// Calls back for the message and every message nested in it, including subgraphs,
+// functions and sparse tensors.
+void visit(
+  const google::protobuf::Message & message,
+  const std::function<void(const google::protobuf::Message &)> & callback)
 {
-  if (message.GetDescriptor() == onnx::GraphProto::descriptor()) {
-    check_gather_indices(static_cast<const onnx::GraphProto &>(message));
-  }
-  if (message.GetDescriptor() == onnx::TensorProto::descriptor()) {
-    const auto & tensor = static_cast<const onnx::TensorProto &>(message);
-    for (const auto & item : tensor.external_data()) {
-      if (item.key() == "location") {
-        files.insert(item.value());
-      }
-    }
-    return;
-  }
+  callback(message);
   const auto * reflection = message.GetReflection();
   std::vector<const google::protobuf::FieldDescriptor *> fields;
   reflection->ListFields(message, &fields);
@@ -109,25 +91,57 @@ void inspect_model(
     }
     if (field->is_repeated()) {
       for (int i = 0; i < reflection->FieldSize(message, field); ++i) {
-        inspect_model(reflection->GetRepeatedMessage(message, field, i), files);
+        visit(reflection->GetRepeatedMessage(message, field, i), callback);
       }
     } else {
-      inspect_model(reflection->GetMessage(message, field), files);
+      visit(reflection->GetMessage(message, field), callback);
     }
   }
+}
+
+bool is_gather(const onnx::NodeProto & node)
+{
+  return node.op_type() == "Gather" || node.op_type() == "GatherElements" ||
+         node.op_type() == "GatherND";
+}
+
+void require_constant_gather_indices(const onnx::GraphProto & graph)
+{
+  std::set<std::string> constants;
+  for (const auto & tensor : graph.initializer()) {
+    constants.insert(tensor.name());
+  }
+  for (const auto & node : graph.node()) {
+    if (node.op_type() == "Constant") {
+      constants.insert(node.output().begin(), node.output().end());
+    }
+    if (is_gather(node) && node.input_size() >= 2 && !constants.count(node.input(1))) {
+      throw std::runtime_error("runtime Gather indices require CPU bounds checking");
+    }
+  }
+}
+
+// Files holding external initializers, relative to the model directory.
+std::set<std::string> external_data_files(const onnx::ModelProto & model)
+{
+  std::set<std::string> files;
+  visit(model, [&files](const google::protobuf::Message & message) {
+      if (const auto * tensor = dynamic_cast<const onnx::TensorProto *>(&message)) {
+        for (const auto & item : tensor->external_data()) {
+          if (item.key() == "location") {
+            files.insert(item.value());
+          }
+        }
+      }
+    });
+  return files;
 }
 
 std::string cache_key(
   const fs::path & model, const std::vector<char> & bytes, const std::string & target)
 {
-  onnx::ModelProto proto;
-  if (!proto.ParseFromArray(bytes.data(), bytes.size())) {
-    throw std::runtime_error("Cannot read ONNX model for TensorRT cache");
-  }
-  std::set<std::string> files;
-  inspect_model(proto, files);
   std::string key = target + ":" + digest(bytes.data(), bytes.size());
-  for (const auto & file : files) {
+  for (const auto & file : external_data_files(parse_model(bytes))) {
     const auto data = read_file(model.parent_path() / file);
     key += digest(data.data(), data.size());
   }
@@ -173,7 +187,77 @@ public:
 private:
   int fd_;
 };
+
+// Plans are named <model>-<key>.plan, so a rebuilt model can drop the plans it replaced.
+// Each model has one <model>.lock that is never deleted: removing a lock file that another
+// process holds would let a third process lock a new file at the same path.
+std::string model_tag(const fs::path & model)
+{
+  const auto path = fs::weakly_canonical(fs::absolute(model)).string();
+  return digest(path.data(), path.size()).substr(0, 16);
+}
+
+bool ends_with(const std::string & text, const std::string & suffix)
+{
+  return text.size() >= suffix.size() &&
+         text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+// Call with the model lock held.
+void remove_stale_plans(const fs::path & current, const std::string & tag)
+{
+  std::error_code error;
+  for (const auto & entry : fs::directory_iterator(current.parent_path(), error)) {
+    const auto name = entry.path().filename().string();
+    if (name.rfind(tag + "-", 0) == 0 && ends_with(name, ".plan") && entry.path() != current) {
+      fs::remove(entry.path(), error);
+    }
+  }
+}
+
+// Returns nullptr when the plan is missing or was built by an incompatible TensorRT.
+std::unique_ptr<nvinfer1::ICudaEngine> load_cached_plan(
+  const fs::path & path, nvinfer1::IRuntime & runtime)
+{
+  if (!fs::exists(path)) {
+    return nullptr;
+  }
+  const auto plan = read_file(path);
+  return std::unique_ptr<nvinfer1::ICudaEngine>(
+    plan.empty() ? nullptr : runtime.deserializeCudaEngine(plan.data(), plan.size()));
+}
+
+// A cache that cannot be written only costs the next start a rebuild.
+void save_plan(const fs::path & path, const nvinfer1::IHostMemory & plan, const std::string & tag)
+{
+  const auto temporary = path.string() + ".tmp";
+  try {
+    std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+    out.exceptions(std::ios::failbit | std::ios::badbit);
+    out.write(static_cast<const char *>(plan.data()), plan.size());
+    out.close();
+    fs::rename(temporary, path);
+  } catch (const std::exception & error) {
+    std::error_code ignored;
+    fs::remove(temporary, ignored);
+    std::cerr << "[TensorRT] Cannot cache engine " << path << ": " << error.what()
+              << "; it will be rebuilt on the next start" << std::endl;
+    return;
+  }
+  remove_stale_plans(path, tag);
+}
 }  // namespace
+
+void require_tensorrt_support(const std::string & model)
+{
+  // TensorRT can return zero for out-of-bounds Gather indices. ONNX Runtime reports an
+  // inference error, which the controller counts against its fault budget.
+  visit(parse_model(read_file(model)), [](const google::protobuf::Message & message) {
+      if (const auto * graph = dynamic_cast<const onnx::GraphProto *>(&message)) {
+        require_constant_gather_indices(*graph);
+      }
+    });
+}
 
 std::unique_ptr<nvinfer1::ICudaEngine> load_engine(
   const std::string & model, const std::string & target, nvinfer1::IRuntime & runtime,
@@ -181,20 +265,18 @@ std::unique_ptr<nvinfer1::ICudaEngine> load_engine(
 {
   const auto model_bytes = read_file(model);
   const auto key = cache_key(model, model_bytes, target);
-  const auto path = cache_directory() / (key + ".plan");
-  CacheLock lock(path.string() + ".lock");
-  if (std::filesystem::exists(path)) {
-    const auto plan = read_file(path);
-    if (!plan.empty()) {
-      std::unique_ptr<nvinfer1::ICudaEngine> engine(
-        runtime.deserializeCudaEngine(plan.data(), plan.size()));
-      if (engine) {
-        std::cout << "[TensorRT] Loaded cached engine " << path << std::endl;
-        return engine;
-      }
-    }
+  const auto tag = model_tag(model);
+  const auto directory = cache_directory();
+  const auto path = directory / (tag + "-" + key + ".plan");
+  CacheLock lock((directory / (tag + ".lock")).string());
+  if (auto cached = load_cached_plan(path, runtime)) {
+    std::cout << "[TensorRT] Loaded cached engine " << path << std::endl;
+    return cached;
   }
 
+  std::cout << "[TensorRT] Building engine for " << model
+            << " (new or changed model; this takes a few seconds)" << std::endl;
+  const auto started = std::chrono::steady_clock::now();
   auto plan = build();
   std::unique_ptr<nvinfer1::ICudaEngine> engine(
     runtime.deserializeCudaEngine(plan->data(), plan->size()));
@@ -204,13 +286,10 @@ std::unique_ptr<nvinfer1::ICudaEngine> load_engine(
   if (cache_key(model, read_file(model), target) != key) {
     throw std::runtime_error("ONNX policy changed during engine construction");
   }
-  const auto temporary = path.string() + ".tmp";
-  std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-  out.exceptions(std::ios::failbit | std::ios::badbit);
-  out.write(static_cast<const char *>(plan->data()), plan->size());
-  out.close();
-  std::filesystem::rename(temporary, path);
-  std::cout << "[TensorRT] Built and cached engine " << path << std::endl;
+  const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - started;
+  std::cout << "[TensorRT] Built engine for " << model << " in " << elapsed.count() << " s"
+            << std::endl;
+  save_plan(path, *plan, tag);
   return engine;
 }
 

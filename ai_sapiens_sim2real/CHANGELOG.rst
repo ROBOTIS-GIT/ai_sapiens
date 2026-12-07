@@ -4,12 +4,12 @@ Changelog for package ai_sapiens_sim2real
 
 0.6.0 (2026-12-06)
 ------------------
-* Added the ``device`` launch argument. The default ``gpu`` builds and caches
-  TensorRT FP16 engines. Select ``device:=cpu`` to run ONNX Runtime FP32.
-* Added per-policy CPU fallback when GPU initialization fails. If GPU inference
-  fails during execution, the CPU retries the same observation.
-* Enabled full ONNX Runtime graph optimization and configured two intra-op
-  threads with worker spinning disabled for CPU inference.
+* Added the ``device`` launch argument. The default ``gpu`` runs cached
+  TensorRT 11.4 FP32 engines and falls back to CPU per policy; ``cpu`` uses
+  ONNX Runtime only.
+* Woke the GPU ahead of each policy step to avoid the Jetson wake-up latency.
+* Optimized ONNX Runtime CPU inference with full graph optimization and two
+  intra-op threads.
 
 0.5.0 (2026-11-23)
 ------------------

@@ -16,42 +16,97 @@
 
 #include "ai_sapiens_sim2real/policy/onnx_inference.hpp"
 
+#include <pthread.h>
+#include <sched.h>
+
+#include <cmath>
+#include <cstdint>
+#include <thread>
+
 namespace ai_sapiens_sim2real
 {
-
-OnnxInference::OnnxInference(const std::string & model_path, const std::string & device)
+namespace
 {
-  if (device != "cpu" && device != "gpu") {
-    throw std::invalid_argument("Unknown inference device '" + device + "' (expected cpu or gpu)");
+
+// ONNX Runtime creates its intra-op workers when the session is built, outside the realtime
+// thread, so they would otherwise run as SCHED_OTHER while the FIFO control thread waits on them.
+// The priority travels by value in ONNX Runtime's opaque creation-options pointer.
+OrtCustomThreadHandle create_worker(void * options, OrtThreadWorkerFn work, void * param)
+{
+  auto * worker = new std::thread(work, param);
+  const int priority = static_cast<int>(reinterpret_cast<intptr_t>(options));
+  if (priority > 0) {
+    sched_param sched{};
+    sched.sched_priority = priority;
+    if (pthread_setschedparam(worker->native_handle(), SCHED_FIFO, &sched) != 0) {
+      static std::once_flag warned;
+      std::call_once(warned, [priority]() {
+          std::cerr << "[OnnxInference] Cannot give ONNX Runtime workers FIFO priority "
+                    << priority << "; they run with normal priority" << std::endl;
+        });
+    }
   }
-  configure_session_options();
+  return reinterpret_cast<OrtCustomThreadHandle>(worker);
+}
+
+void join_worker(OrtCustomThreadHandle handle)
+{
+  auto * worker = reinterpret_cast<std::thread *>(const_cast<OrtCustomHandleType *>(handle));
+  worker->join();
+  delete worker;
+}
+
+bool all_finite(const std::vector<float> & values)
+{
+  return std::all_of(values.begin(), values.end(), [](float value) {return std::isfinite(value);});
+}
+
+}  // namespace
+
+OnnxInference::OnnxInference(const std::string & model_path, const InferenceOptions & options)
+{
+  if (options.device != "cpu" && options.device != "gpu") {
+    throw std::invalid_argument(
+            "Unknown inference device '" + options.device + "' (expected cpu or gpu)");
+  }
+  configure_session_options(options.worker_priority);
   session_ = std::make_unique<Ort::Session>(env_, model_path.c_str(), session_options_);
   load_input_metadata(model_path);
   load_output_metadata(model_path);
   allocate_action_buffer();
-  if (device == "gpu") {
-    try {
-      gpu_library_ = std::make_unique<rcpputils::SharedLibrary>("libai_sapiens_tensorrt.so");
-      auto create = reinterpret_cast<CreateGpuInference>(
-        gpu_library_->get_symbol("create_gpu_inference"));
-      gpu_.reset(create(model_path, input_names_, normalized_input_shapes_,
-          output_names_[0], normalized_output_shape_));
-      gpu_action_.resize(output_size_);
-      gpu_active_ = true;
-    } catch (const std::exception & error) {
-      std::cerr << "[OnnxInference] GPU unavailable for " << model_path << ": "
-                << error.what() << "; falling back to CPU" << std::endl;
-    }
+  if (options.device == "gpu") {
+    load_gpu_backend(model_path);
   }
-  std::cout << "[OnnxInference] Active device: " << (using_gpu() ? "gpu (TensorRT FP16)" : "cpu")
+  std::cout << "[OnnxInference] Active device: " << (using_gpu() ? "gpu (TensorRT FP32)" : "cpu")
             << std::endl;
   log_model_summary(model_path);
 }
 
-void OnnxInference::configure_session_options()
+// The TensorRT backend is a separate library so hosts without CUDA can still load this one.
+void OnnxInference::load_gpu_backend(const std::string & model_path)
+{
+  try {
+    gpu_library_ = std::make_unique<rcpputils::SharedLibrary>("libai_sapiens_tensorrt.so");
+    auto create = reinterpret_cast<CreateGpuInference>(
+      gpu_library_->get_symbol("create_gpu_inference"));
+    gpu_.reset(create(model_path, input_names_, normalized_input_shapes_,
+        output_names_[0], normalized_output_shape_));
+    gpu_action_.resize(output_size_);
+    gpu_active_ = true;
+  } catch (const std::exception & error) {
+    std::cerr << "[OnnxInference] GPU unavailable for " << model_path << ": "
+              << error.what() << "; falling back to CPU" << std::endl;
+  }
+}
+
+void OnnxInference::configure_session_options(int worker_priority)
 {
   // Sleep between 50 Hz policy ticks instead of spinning on the second CPU thread.
   env_ = Ort::Env(ORT_LOGGING_LEVEL_WARNING, "ai_sapiens_sim2real_onnx");
+  session_options_.SetCustomCreateThreadFn(create_worker);
+  session_options_.SetCustomThreadCreationOptions(
+    reinterpret_cast<void *>(static_cast<intptr_t>(worker_priority)));
+  session_options_.SetCustomJoinThreadFn(join_worker);
   session_options_.SetGraphOptimizationLevel(ORT_ENABLE_ALL);
   session_options_.SetIntraOpNumThreads(2);
   session_options_.AddConfigEntry("session.intra_op.allow_spinning", "0");
@@ -142,22 +197,36 @@ void OnnxInference::prepare()
 std::vector<float> OnnxInference::run(std::unordered_map<std::string, std::vector<float>> & obs)
 {
   validate_inputs(obs);
+  bool gpu_output_invalid = false;
   if (using_gpu()) {
-    std::lock_guard<std::mutex> gpu_lock(gpu_mtx_);
-    if (using_gpu()) {
-      try {
-        gpu_->run(obs, gpu_action_);
+    try {
+      gpu_->run(obs, gpu_action_);
+      if (all_finite(gpu_action_)) {
         std::lock_guard<std::mutex> lock(action_mtx_);
         action_ = gpu_action_;
         return action_;
-      } catch (const std::exception & error) {
-        // Keep CUDA teardown out of the control tick. Retry this same frame on CPU.
-        gpu_active_ = false;
-        std::cerr << "[OnnxInference] GPU inference failed: " << error.what()
-                  << "; falling back to CPU" << std::endl;
       }
+      // Recompute on CPU to tell a bad observation from a bad engine.
+      gpu_output_invalid = true;
+    } catch (const std::exception & error) {
+      // Keep CUDA teardown out of the control tick. Retry this same frame on CPU.
+      gpu_active_ = false;
+      std::cerr << "[OnnxInference] GPU inference failed: " << error.what()
+                << "; falling back to CPU" << std::endl;
     }
   }
+  auto action = run_cpu(obs);
+  if (gpu_output_invalid && all_finite(action)) {
+    gpu_active_ = false;
+    std::cerr << "[OnnxInference] GPU returned non-finite actions where CPU did not; "
+              << "falling back to CPU" << std::endl;
+  }
+  return action;
+}
+
+std::vector<float> OnnxInference::run_cpu(
+  std::unordered_map<std::string, std::vector<float>> & obs)
+{
   auto memory_info = Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeCPU);
   auto input_tensors = create_input_tensors(obs, memory_info);
 

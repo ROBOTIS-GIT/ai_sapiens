@@ -25,6 +25,9 @@
 namespace ai_sapiens_sim2real
 {
 
+// Throws for ONNX models that must stay on ONNX Runtime.
+void require_tensorrt_support(const std::string & model);
+
 using BuildPlan = std::function<std::unique_ptr<nvinfer1::IHostMemory>()>;
 std::unique_ptr<nvinfer1::ICudaEngine> load_engine(
   const std::string & model, const std::string & target, nvinfer1::IRuntime & runtime,

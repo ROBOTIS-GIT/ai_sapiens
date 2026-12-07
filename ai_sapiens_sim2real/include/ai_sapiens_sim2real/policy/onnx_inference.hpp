@@ -39,6 +39,16 @@
 namespace ai_sapiens_sim2real
 {
 
+inline constexpr char kDefaultInferenceDevice[] = "gpu";
+
+struct InferenceOptions
+{
+  // "gpu" prefers TensorRT and falls back to CPU; "cpu" uses ONNX Runtime only.
+  std::string device{kDefaultInferenceDevice};
+  // SCHED_FIFO priority for ONNX Runtime worker threads; 0 keeps normal scheduling.
+  int worker_priority{0};
+};
+
 /**
  * @brief ONNX Runtime inference wrapper for realtime-safe policy execution.
  *
@@ -52,12 +62,14 @@ public:
    * @brief Construct ONNX inference session from model file.
    * @param model_path Path to the .onnx model file
    */
-  explicit OnnxInference(const std::string & model_path, const std::string & device = "gpu");
+  explicit OnnxInference(const std::string & model_path, const InferenceOptions & options = {});
 
   bool using_gpu() const {return gpu_active_.load();}
 
   /**
    * @brief Run inference with observation map.
+   *
+   * Called only from the realtime thread, so the GPU path takes no lock.
    * @param obs Map of input name -> observation vector
    * @return Action vector from policy
    */
@@ -104,7 +116,8 @@ public:
 
 private:
   // Startup phases.
-  void configure_session_options();
+  void configure_session_options(int worker_priority);
+  void load_gpu_backend(const std::string & model_path);
   void load_input_metadata(const std::string & model_path);
   void load_output_metadata(const std::string & model_path);
   void allocate_action_buffer();
@@ -112,6 +125,7 @@ private:
 
   // Inference steps. Keep allocations explicit and close to the ONNX call.
   void validate_inputs(const std::unordered_map<std::string, std::vector<float>> & obs) const;
+  std::vector<float> run_cpu(std::unordered_map<std::string, std::vector<float>> & obs);
   std::vector<Ort::Value> create_input_tensors(
     std::unordered_map<std::string, std::vector<float>> & obs,
     const Ort::MemoryInfo & memory_info);
@@ -132,7 +146,6 @@ private:
   std::unique_ptr<rcpputils::SharedLibrary> gpu_library_;
   std::unique_ptr<GpuInference> gpu_;
   std::atomic<bool> gpu_active_{false};
-  std::mutex gpu_mtx_;
   std::vector<float> gpu_action_;
   Ort::Env env_;
   Ort::SessionOptions session_options_;
