@@ -13,13 +13,20 @@ def declare_ankle_torque_guard():
         'ankle_torque_guard',
         default_value=NotEqualsSubstitution(LaunchConfiguration('model'), 'k1_rev1'),
         choices=['true', 'false'],
-        description='Apply the ankle torque profile (enabled by default for K1 rev2 and rev3).',
+        description='Apply angle-dependent ankle pitch limits. When disabled, rev2 and rev3 use motor maxima.',
     )
 
 
-def controller_profile(model):
-    config = Path(get_package_share_directory('ai_sapiens_ankle_torque_controller')) / 'config'
+def safety_controller_parameters(model, guarded):
+    if model == 'k1_rev1' and not guarded:
+        return []
+    config = Path(get_package_share_directory('ai_sapiens_safety_controller')) / 'config'
     profile = config / f'{model}.yaml'
     if profile.parent != config or not profile.is_file():
         raise RuntimeError(f'No ankle torque profile installed for model {model!r}')
-    return str(profile)
+    parameters = [str(profile)]
+    if not guarded:
+        parameters.append({
+            'safety_controller.node_options_args': ['--ros-args', '-p', 'ankle_torque_guard:=false']
+        })
+    return parameters

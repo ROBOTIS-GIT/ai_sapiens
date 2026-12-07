@@ -5,9 +5,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <exception>
 #include <limits>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -16,7 +16,7 @@
 #include "rcl_interfaces/msg/parameter_descriptor.hpp"
 #include "rclcpp/rclcpp.hpp"
 
-namespace ai_sapiens_ankle_torque_controller
+namespace ai_sapiens_safety_controller
 {
 using controller_interface::CallbackReturn;
 using controller_interface::InterfaceConfiguration;
@@ -35,7 +35,7 @@ size_t find_interface(const Interfaces & interfaces, const std::string & name)
 }
 }  // namespace
 
-class AnkleTorqueController : public controller_interface::ControllerInterface
+class SafetyController : public controller_interface::ControllerInterface
 {
 public:
   CallbackReturn on_init() override
@@ -43,8 +43,11 @@ public:
     try {
       rcl_interfaces::msg::ParameterDescriptor fixed;
       fixed.read_only = true;
+      get_node()->declare_parameter<bool>("ankle_torque_guard", true, fixed);
       get_node()->declare_parameter<std::vector<std::string>>("joints", {}, fixed);
       get_node()->declare_parameter<std::vector<std::string>>("motor_gpios", {}, fixed);
+      get_node()->declare_parameter<std::vector<std::string>>("fixed_motor_gpios", {}, fixed);
+      get_node()->declare_parameter<std::vector<double>>("fixed_limits_nm", {}, fixed);
       get_node()->declare_parameter<std::vector<double>>("yield_limits_nm", {}, fixed);
       get_node()->declare_parameter<double>("safety_factor", 1.0, fixed);
       for (const auto * name : {"first_bin_deg", "bin_width_deg", "max_torque_nm"})
@@ -52,7 +55,7 @@ public:
         get_node()->declare_parameter<double>(name, 0.0, fixed);
       }
     } catch (const std::exception & e) {
-      RCLCPP_ERROR(get_node()->get_logger(), "Cannot declare ankle guard parameters: %s", e.what());
+      RCLCPP_ERROR(get_node()->get_logger(), "Cannot declare safety controller parameters: %s", e.what());
       return CallbackReturn::ERROR;
     }
     return CallbackReturn::SUCCESS;
@@ -60,6 +63,7 @@ public:
 
   CallbackReturn on_configure(const rclcpp_lifecycle::State &) override
   {
+    guard_enabled_ = get_node()->get_parameter("ankle_torque_guard").as_bool();
     const auto joints = get_node()->get_parameter("joints").as_string_array();
     const auto gpios = get_node()->get_parameter("motor_gpios").as_string_array();
     const auto valid_pair = [](const auto & names) {
@@ -70,7 +74,24 @@ public:
       return CallbackReturn::ERROR;
     }
     std::copy(joints.begin(), joints.end(), joints_.begin());
-    std::copy(gpios.begin(), gpios.end(), motors_.begin());
+    const auto fixed_gpios = get_node()->get_parameter("fixed_motor_gpios").as_string_array();
+    const auto fixed_limits = get_node()->get_parameter("fixed_limits_nm").as_double_array();
+    if (fixed_gpios.empty() || fixed_gpios.size() != fixed_limits.size()) {
+      RCLCPP_ERROR(get_node()->get_logger(), "Expected one torque ceiling per fixed motor GPIO");
+      return CallbackReturn::ERROR;
+    }
+    motors_ = gpios;
+    for (size_t i = 0; i < fixed_gpios.size(); ++i) {
+      const auto & motor = fixed_gpios[i];
+      if (motor.empty() || std::find(motors_.begin(), motors_.end(), motor) != motors_.end() ||
+        !std::isfinite(fixed_limits[i]) || fixed_limits[i] <= 0.0)
+      {
+        RCLCPP_ERROR(get_node()->get_logger(), "Invalid fixed torque limit or GPIO '%s'", motor.c_str());
+        return CallbackReturn::ERROR;
+      }
+      motors_.push_back(motor);
+    }
+    output_.resize(motors_.size());
     const auto bins = get_node()->get_parameter("yield_limits_nm").as_double_array();
     const double sf = get_node()->get_parameter("safety_factor").as_double();
     const auto param = [&](const char * name) {return get_node()->get_parameter(name).as_double();};
@@ -81,18 +102,26 @@ public:
         "Invalid ankle torque curve, operating range or safety factor");
       return CallbackReturn::ERROR;
     }
+    limits_.assign(joints_.size(), settings.max_torque_nm);
+    limits_.insert(limits_.end(), fixed_limits.begin(), fixed_limits.end());
     guard_ = {};
     return CallbackReturn::SUCCESS;
   }
 
   InterfaceConfiguration command_interface_configuration() const override
   {
-    return {interface_configuration_type::INDIVIDUAL,
-      {motors_[0] + "/Goal Torque", motors_[1] + "/Goal Torque"}};
+    InterfaceConfiguration config{interface_configuration_type::INDIVIDUAL, {}};
+    for (const auto & motor : motors_) {
+      config.names.push_back(motor + "/Goal Torque");
+    }
+    return config;
   }
 
   InterfaceConfiguration state_interface_configuration() const override
   {
+    if (!guard_enabled_) {
+      return {interface_configuration_type::NONE, {}};
+    }
     return {interface_configuration_type::INDIVIDUAL,
       {joints_[0] + "/position", joints_[1] + "/position"}};
   }
@@ -101,7 +130,7 @@ public:
   {
     const auto commands = command_interface_configuration().names;
     const auto states = state_interface_configuration().names;
-    for (size_t i = 0; i < joints_.size(); ++i) {
+    for (size_t i = 0; i < commands.size(); ++i) {
       output_[i] = find_interface(command_interfaces_, commands[i]);
       if (output_[i] == command_interfaces_.size()) {
         return CallbackReturn::ERROR;
@@ -113,22 +142,11 @@ public:
         return CallbackReturn::ERROR;
       }
     }
-    std::array<double, 2> initial{};
-    for (size_t side = 0; side < joints_.size(); ++side) {
-      const auto cap = read_limit(side);
-      if (!cap) {
-        RCLCPP_ERROR(get_node()->get_logger(), "No valid position for %s",
-          joints_[side].c_str());
-        return CallbackReturn::FAILURE;
-      }
-      initial[side] = *cap;
+    if (!update_ankle_limits()) {
+      RCLCPP_ERROR(get_node()->get_logger(), "Cannot activate without valid ankle pitch limits");
+      return CallbackReturn::FAILURE;
     }
-    for (size_t side = 0; side < initial.size(); ++side) {
-      if (!command_interfaces_[output_[side]].set_value(initial[side])) {
-        return CallbackReturn::ERROR;
-      }
-    }
-    return CallbackReturn::SUCCESS;
+    return write_limits() ? CallbackReturn::SUCCESS : CallbackReturn::ERROR;
   }
 
   CallbackReturn on_deactivate(const rclcpp_lifecycle::State &) override
@@ -139,31 +157,50 @@ public:
 
   return_type update(const rclcpp::Time &, const rclcpp::Duration &) override
   {
-    bool ok = true;
-    for (size_t side = 0; side < joints_.size(); ++side) {
-      const auto cap = read_limit(side);
-      if (!cap || !command_interfaces_[output_[side]].set_value(*cap)) {
-        ok = false;
-      }
-    }
-    return ok ? return_type::OK : return_type::ERROR;
+    return update_ankle_limits() && write_limits() ? return_type::OK : return_type::ERROR;
   }
 
 private:
-  std::optional<double> read_limit(size_t side)
+  bool update_ankle_limits()
   {
-    const auto position = state_interfaces_[input_[side]].get_optional<double>();
-    return guard_[side].update(profile_, position.value_or(std::numeric_limits<double>::quiet_NaN()));
+    if (!guard_enabled_) {
+      return true;
+    }
+    for (size_t side = 0; side < joints_.size(); ++side) {
+      const auto position = state_interfaces_[input_[side]].get_optional<double>();
+      const auto cap = guard_[side].update(
+        profile_, position.value_or(std::numeric_limits<double>::quiet_NaN()));
+      if (!cap) {
+        return false;
+      }
+      limits_[side] = *cap;
+    }
+    return true;
   }
 
-  std::array<std::string, 2> joints_, motors_;
+  bool write_limits()
+  {
+    bool ok = true;
+    for (size_t i = 0; i < output_.size(); ++i) {
+      if (!command_interfaces_[output_[i]].set_value(limits_[i])) {
+        ok = false;
+      }
+    }
+    return ok;
+  }
+
+  bool guard_enabled_{true};
+  std::array<std::string, 2> joints_;
+  // The two ankle pitch outputs precede the fixed motor ceilings.
+  std::vector<std::string> motors_;
+  std::vector<double> limits_;
   YieldProfile profile_;
   std::array<TorqueGuard, 2> guard_;
-  std::array<size_t, 2> output_{};
+  std::vector<size_t> output_;
   std::array<size_t, 2> input_{};
 };
 
-}  // namespace ai_sapiens_ankle_torque_controller
+}  // namespace ai_sapiens_safety_controller
 
-PLUGINLIB_EXPORT_CLASS(ai_sapiens_ankle_torque_controller::AnkleTorqueController,
+PLUGINLIB_EXPORT_CLASS(ai_sapiens_safety_controller::SafetyController,
   controller_interface::ControllerInterface)

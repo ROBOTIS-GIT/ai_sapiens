@@ -1,7 +1,0 @@
-<library path="ai_sapiens_ankle_torque_controller">
-  <class name="ai_sapiens_ankle_torque_controller/AnkleTorqueController"
-         type="ai_sapiens_ankle_torque_controller::AnkleTorqueController"
-         base_class_type="controller_interface::ControllerInterface">
-    <description>Updates the two QC080 impedance torque ceilings from ankle pitch feedback.</description>
-  </class>
-</library>

@@ -15,7 +15,7 @@
 #
 # Author: Woojin Wie
 
-from ai_sapiens_bringup.ankle_torque_guard import controller_profile, declare_ankle_torque_guard
+from ai_sapiens_bringup.ankle_torque_guard import declare_ankle_torque_guard, safety_controller_parameters
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler
 from launch.conditions import IfCondition
@@ -78,9 +78,10 @@ def launch_setup(context):
 
     manager_parameters = [robot_description, controller_manager_config]
     impedance_controllers = ['joint_group_impedance_controller']
-    if guarded:
-        manager_parameters.append(controller_profile(model.perform(context)))
-        impedance_controllers.extend(['ankle_torque_guard', '--activate-as-group'])
+    safety_parameters = safety_controller_parameters(model.perform(context), guarded)
+    if safety_parameters:
+        manager_parameters.extend(safety_parameters)
+        impedance_controllers.extend(['safety_controller', '--activate-as-group'])
 
     control_node = Node(
         package='controller_manager',

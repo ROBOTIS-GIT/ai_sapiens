@@ -7,7 +7,7 @@
 #include <cmath>
 #include <limits>
 
-namespace ai_sapiens_ankle_torque_controller
+namespace ai_sapiens_safety_controller
 {
 namespace
 {
@@ -66,4 +66,4 @@ std::optional<double> TorqueGuard::update(
   return last_limit_;
 }
 
-}  // namespace ai_sapiens_ankle_torque_controller
+}  // namespace ai_sapiens_safety_controller

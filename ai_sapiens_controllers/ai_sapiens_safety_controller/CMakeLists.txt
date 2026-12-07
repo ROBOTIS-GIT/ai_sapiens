@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ai_sapiens_ankle_torque_controller)
+project(ai_sapiens_safety_controller)
 
 find_package(ament_cmake REQUIRED)
 find_package(controller_interface REQUIRED)
@@ -9,7 +9,7 @@ find_package(rcl_interfaces REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
 
-add_library(${PROJECT_NAME} SHARED src/ankle_torque_controller.cpp src/torque_guard.cpp)
+add_library(${PROJECT_NAME} SHARED src/safety_controller.cpp src/torque_guard.cpp)
 target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_17)
 ament_target_dependencies(${PROJECT_NAME}
   controller_interface hardware_interface pluginlib rcl_interfaces rclcpp rclcpp_lifecycle)

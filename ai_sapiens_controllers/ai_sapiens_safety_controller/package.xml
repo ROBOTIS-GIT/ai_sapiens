@@ -1,8 +1,8 @@
 <?xml version="1.0"?>
 <package format="3">
-  <name>ai_sapiens_ankle_torque_controller</name>
+  <name>ai_sapiens_safety_controller</name>
   <version>0.5.0</version>
-  <description>Model-specific ankle pitch torque limits for K1 impedance control.</description>
+  <description>Lower-body motor torque limits for K1 impedance control.</description>
   <maintainer email="pyo@robotis.com">Pyo</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>

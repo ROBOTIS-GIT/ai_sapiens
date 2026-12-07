@@ -9,13 +9,13 @@
 
 #include "torque_guard.hpp"
 
-using ai_sapiens_ankle_torque_controller::TorqueGuard;
-using ai_sapiens_ankle_torque_controller::YieldProfile;
+using ai_sapiens_safety_controller::TorqueGuard;
+using ai_sapiens_safety_controller::YieldProfile;
 
 namespace
 {
 constexpr double nan_value = std::numeric_limits<double>::quiet_NaN();
-constexpr ai_sapiens_ankle_torque_controller::ProfileSettings settings{
+constexpr ai_sapiens_safety_controller::ProfileSettings settings{
   -47, 1, 96.33};
 constexpr double rad = 0.017453292519943295;
 }  // namespace
@@ -79,7 +79,7 @@ TEST(TorqueGuard, AcceptsRepeatedAnglesAndHoldsLastLimitForInvalidAngles)
 TEST(YieldProfile, AcceptsDifferentModelGridAndTorqueRating)
 {
   YieldProfile p;
-  ai_sapiens_ankle_torque_controller::ProfileSettings other{-50, 5, 60};
+  ai_sapiens_safety_controller::ProfileSettings other{-50, 5, 60};
   std::vector<double> bins(20, 18);
   bins[10] = 7;
   ASSERT_TRUE(p.configure(bins, 1, other));

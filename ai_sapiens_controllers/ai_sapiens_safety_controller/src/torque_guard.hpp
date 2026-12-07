@@ -1,13 +1,13 @@
 // Copyright 2026 ROBOTIS CO., LTD.
 // SPDX-License-Identifier: Apache-2.0
 
-#ifndef AI_SAPIENS_ANKLE_TORQUE_CONTROLLER__TORQUE_GUARD_HPP_
-#define AI_SAPIENS_ANKLE_TORQUE_CONTROLLER__TORQUE_GUARD_HPP_
+#ifndef AI_SAPIENS_SAFETY_CONTROLLER__TORQUE_GUARD_HPP_
+#define AI_SAPIENS_SAFETY_CONTROLLER__TORQUE_GUARD_HPP_
 
 #include <optional>
 #include <vector>
 
-namespace ai_sapiens_ankle_torque_controller
+namespace ai_sapiens_safety_controller
 {
 
 struct ProfileSettings
@@ -37,6 +37,6 @@ private:
   std::optional<double> last_limit_;
 };
 
-}  // namespace ai_sapiens_ankle_torque_controller
+}  // namespace ai_sapiens_safety_controller
 
-#endif  // AI_SAPIENS_ANKLE_TORQUE_CONTROLLER__TORQUE_GUARD_HPP_
+#endif  // AI_SAPIENS_SAFETY_CONTROLLER__TORQUE_GUARD_HPP_

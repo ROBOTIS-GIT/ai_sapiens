@@ -1,18 +1,20 @@
 /**:
   controller_manager:
     ros__parameters:
-      ankle_torque_guard:
-        type: ai_sapiens_ankle_torque_controller/AnkleTorqueController
+      safety_controller:
+        type: ai_sapiens_safety_controller/SafetyController
 
-  ankle_torque_guard:
+  safety_controller:
     ros__parameters:
       joints: [left_ankle_pitch_joint, right_ankle_pitch_joint]
       motor_gpios: [dxl25, dxl35]
+      fixed_motor_gpios: [dxl21, dxl22, dxl23, dxl24, dxl26, dxl31, dxl32, dxl33, dxl34, dxl36, dxl41]
+      fixed_limits_nm: [96.864, 96.864, 96.864, 96.864, 47.277, 96.864, 96.864, 96.864, 96.864, 47.277, 96.864]
       safety_factor: 1.0
       first_bin_deg: -47.0
       bin_width_deg: 1.0
-      max_torque_nm: 96.33
-      # Rev3 crank/link first local yield at 340 MPa; both legs, torque signs and pin supports.
+      max_torque_nm: 96.864
+      # Crank/link first local yield at 340 MPa; both legs, torque signs and pin supports.
       # Lower bracket yield is excluded from this profile.
       # One value per 1 degree bin from -47 to +47, positive toward toe-down.
       # Angles beyond this interval use the nearest endpoint torque limit.
