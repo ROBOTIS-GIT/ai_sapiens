@@ -5,6 +5,7 @@ set -e
 
 # Runtime choices
 SIM=false
+MODEL=""
 TELEOP="default"
 DEVICE="/dev/input/js0"
 DEVICE_SET=false
@@ -24,6 +25,8 @@ set_teleop() {
 
 usage() {
   echo "Usage: $0 [session_name] [options]"
+  echo "  --model=k1_revN        Select k1_rev1, k1_rev2, or k1_rev3 (default: bringup default)."
+  echo "                         ROS launch syntax model:=k1_revN is also accepted."
   echo "  --sim                  Use MuJoCo."
   echo "  --radiomaster-usb      Use RadioMaster USB (MuJoCo only)."
   echo "  --dualsense            Use DualSense."
@@ -35,6 +38,17 @@ usage() {
 for arg in "$@"; do
   case "$arg" in
     --sim) SIM=true ;;
+    --model=*|model:=*)
+      revision="${arg#*=}"
+      case "$revision" in
+        k1_rev1|k1_rev2|k1_rev3) ;;
+        *) die "unsupported model '$revision'; use k1_rev1, k1_rev2, or k1_rev3." ;;
+      esac
+      if [[ -n "$MODEL" && "$MODEL" != "$revision" ]]; then
+        die "conflicting model selections."
+      fi
+      MODEL="$revision"
+      ;;
     --radiomaster-usb|--dualsense|--keyboard) set_teleop "${arg#--}" ;;
     --device=*) DEVICE="${arg#*=}"; DEVICE_SET=true ;;
     -h|--help) usage; exit 0 ;;
@@ -69,6 +83,9 @@ if [ "$SIM" = true ]; then
 fi
 
 BRINGUP_CMD="sleep 3; ros2 launch ai_sapiens_bringup $BRINGUP_LAUNCH"
+if [[ -n "$MODEL" ]]; then
+  BRINGUP_CMD+=" model:=$MODEL"
+fi
 SIM2REAL_CMD="sleep 6; ros2 launch ai_sapiens_sim2real ai_sapiens_sim2real.launch.py"
 TELEOP_CMD=""
 

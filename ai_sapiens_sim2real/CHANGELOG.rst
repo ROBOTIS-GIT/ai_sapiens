@@ -2,6 +2,10 @@
 Changelog for package ai_sapiens_sim2real
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.6.0 (2026-12-07)
+------------------
+* None
+
 0.5.0 (2026-11-23)
 ------------------
 * Added adaptive phase clocks with low-speed activation.
