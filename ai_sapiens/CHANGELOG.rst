@@ -5,6 +5,7 @@ Changelog for package ai_sapiens
 0.6.0 (2026-12-07)
 ------------------
 * Added K1 rev3 support and made it the default for hardware, MuJoCo, and RViz.
+* Added model revision selection to ``run_k1_tmux.sh`` for hardware and MuJoCo.
 * Contributors: Woojin Wie
 
 0.5.0 (2026-11-23)
