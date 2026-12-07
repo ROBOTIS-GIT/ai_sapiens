@@ -4,6 +4,17 @@
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration, NotEqualsSubstitution
+
+
+def declare_ankle_torque_guard():
+    return DeclareLaunchArgument(
+        'ankle_torque_guard',
+        default_value=NotEqualsSubstitution(LaunchConfiguration('model'), 'k1_rev1'),
+        choices=['true', 'false'],
+        description='Apply the ankle torque profile (enabled by default for K1 rev2 and rev3).',
+    )
 
 
 def controller_profile(model):

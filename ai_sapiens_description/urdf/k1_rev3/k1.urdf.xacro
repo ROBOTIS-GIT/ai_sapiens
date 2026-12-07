@@ -2,7 +2,7 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="k1_rev3">
   <xacro:arg name="use_mock_hardware" default="false" />
   <xacro:arg name="mock_sensor_commands" default="false" />
-  <xacro:arg name="ankle_torque_guard" default="false" />
+  <xacro:arg name="ankle_torque_guard" default="true" />
   <xacro:arg name="prefix" default="" />
   <xacro:arg name="model" default="k1_rev3" />
   <xacro:arg name="sim_mujoco" default="false" />

@@ -15,7 +15,7 @@
 #
 # Author: Woojin Wie
 
-from ai_sapiens_bringup.ankle_torque_guard import controller_profile
+from ai_sapiens_bringup.ankle_torque_guard import controller_profile, declare_ankle_torque_guard
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler
 from launch.conditions import IfCondition
@@ -34,11 +34,9 @@ def generate_launch_description():
                               description='Use mock hardware mirroring command.'),
         DeclareLaunchArgument('mock_sensor_commands', default_value='false',
                               description='Enable mock sensor commands.'),
-        DeclareLaunchArgument('ankle_torque_guard', default_value='false',
-                              choices=['true', 'false'],
-                              description='Apply the selected model ankle torque profile.'),
         DeclareLaunchArgument('model', default_value='k1_rev3',
                               description='Model name.'),
+        declare_ankle_torque_guard(),
     ]
 
     return LaunchDescription(declared_arguments + [OpaqueFunction(function=launch_setup)])

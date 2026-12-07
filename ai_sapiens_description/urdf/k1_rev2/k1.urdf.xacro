@@ -3,7 +3,7 @@
   <xacro:property name="meshes_file_direction" value="package://ai_sapiens_description/meshes/k1_rev2" />
   <xacro:arg name="use_mock_hardware" default="false" />
   <xacro:arg name="mock_sensor_commands" default="false" />
-  <xacro:arg name="ankle_torque_guard" default="false" />
+  <xacro:arg name="ankle_torque_guard" default="true" />
   <xacro:arg name="prefix" default="" />
   <xacro:arg name="model" default="k1_rev2" />
   <xacro:arg name="sim_mujoco" default="false" />

@@ -15,7 +15,7 @@
 #
 # Author: Kiwoong Park
 
-from ai_sapiens_bringup.ankle_torque_guard import controller_profile
+from ai_sapiens_bringup.ankle_torque_guard import controller_profile, declare_ankle_torque_guard
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler
 from launch.conditions import IfCondition
@@ -30,11 +30,9 @@ def generate_launch_description():
     declared_arguments = [
         DeclareLaunchArgument('start_rviz', default_value='false',
                               description='Whether to execute rviz2'),
-        DeclareLaunchArgument('ankle_torque_guard', default_value='false',
-                              choices=['true', 'false'],
-                              description='Apply the selected model ankle torque profile.'),
         DeclareLaunchArgument('model', default_value='k1_rev3',
                               description='Model name.'),
+        declare_ankle_torque_guard(),
         DeclareLaunchArgument('mujoco_viewer', default_value='true',
                               description='Show the MuJoCo viewer window.'),
         DeclareLaunchArgument('mujoco_gantry', default_value='true',
