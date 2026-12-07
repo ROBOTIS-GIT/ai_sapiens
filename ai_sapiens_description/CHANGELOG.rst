@@ -8,6 +8,7 @@ Changelog for package ai_sapiens_description
   ros2_control configuration. RViz now defaults to K1 rev3.
 * Set explicit homing offsets for all 23 motors on each K1 revision.
   Only the two rev2 ankle-pitch motors use nonzero offsets.
+* Contributors: Woojin Wie
 
 0.5.0 (2026-11-23)
 ------------------
