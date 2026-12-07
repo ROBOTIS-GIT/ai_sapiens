@@ -253,6 +253,7 @@ Useful launch arguments include:
 | --- | --- | --- |
 | `robot` | `k1` | Selects `config/<robot>_config.yaml`. |
 | `device` | `gpu` | Prefer TensorRT FP32 or select ONNX Runtime with `device:=cpu`. |
+| `gpu_wakeup` | `true` | Wake the GPU ahead of each policy step to avoid its wake-up latency. |
 | `imu_topic` | `/imu_sensor_broadcaster/imu` | Required IMU input. |
 | `joint_states_topic` | `/joint_states` | Required joint feedback. |
 | `control_rate` | `1000.0` | Command loop rate in Hz. |

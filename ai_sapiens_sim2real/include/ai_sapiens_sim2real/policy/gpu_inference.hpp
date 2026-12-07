@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
+// Author: Woojin Wie
+
 #ifndef AI_SAPIENS_SIM2REAL__POLICY__GPU_INFERENCE_HPP_
 #define AI_SAPIENS_SIM2REAL__POLICY__GPU_INFERENCE_HPP_
 
@@ -22,6 +24,14 @@
 
 namespace ai_sapiens_sim2real
 {
+
+struct GpuWakeOptions
+{
+  // Run a tiny engine ahead of each policy step to avoid the Jetson GPU wake-up latency.
+  bool enabled{true};
+  // SCHED_FIFO priority for the wake-up thread; 0 keeps normal scheduling.
+  int priority{0};
+};
 
 class GpuInference
 {
@@ -36,7 +46,8 @@ public:
 
 using CreateGpuInference = GpuInference * (*)(
   const std::string &, const std::vector<std::string> &,
-  const std::vector<std::vector<int64_t>> &, const std::string &, const std::vector<int64_t> &);
+  const std::vector<std::vector<int64_t>> &, const std::string &, const std::vector<int64_t> &,
+  const GpuWakeOptions &);
 
 }  // namespace ai_sapiens_sim2real
 

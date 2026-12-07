@@ -45,8 +45,11 @@ struct InferenceOptions
 {
   // "gpu" prefers TensorRT and falls back to CPU; "cpu" uses ONNX Runtime only.
   std::string device{kDefaultInferenceDevice};
-  // SCHED_FIFO priority for ONNX Runtime worker threads; 0 keeps normal scheduling.
+  // SCHED_FIFO priority for helper threads (ONNX Runtime workers and GPU wake-up);
+  // 0 keeps normal scheduling.
   int worker_priority{0};
+  // Wake the GPU ahead of each policy step. Disable to compare or work around it.
+  bool gpu_wakeup{true};
 };
 
 /**
@@ -117,7 +120,7 @@ public:
 private:
   // Startup phases.
   void configure_session_options(int worker_priority);
-  void load_gpu_backend(const std::string & model_path);
+  void load_gpu_backend(const std::string & model_path, const GpuWakeOptions & wake);
   void load_input_metadata(const std::string & model_path);
   void load_output_metadata(const std::string & model_path);
   void allocate_action_buffer();

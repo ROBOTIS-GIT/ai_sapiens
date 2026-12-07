@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
+// Author: Woojin Wie, Kiwoong Park
+
 #include <unistd.h>
 
 #include <cmath>
@@ -91,6 +93,14 @@ TEST(InferenceDevice, PrepareKeepsPolicyContract)
   preferred.prepare();
   EXPECT_EQ(cpu.run(inputs), kFixtureAction);
   EXPECT_EQ(preferred.run(inputs), cpu.get_action());
+}
+
+TEST(InferenceDevice, DisabledWakeupKeepsPolicyContract)
+{
+  OnnxInference preferred(POLICY_FIXTURE, {"gpu", 0, false});
+  auto inputs = fixture_inputs();
+  preferred.prepare();
+  EXPECT_EQ(preferred.run(inputs), kFixtureAction);
 }
 
 TEST(InferenceDevice, PrioritizedWorkersKeepPolicyContract)

@@ -512,9 +512,10 @@ InferenceOptions PolicyRuntime::inference_options() const
 {
   InferenceOptions options;
   node_->get_parameter_or("device", options.device, options.device);
+  node_->get_parameter_or("gpu_wakeup", options.gpu_wakeup, options.gpu_wakeup);
   int control_priority = 0;
   node_->get_parameter_or("thread_priority", control_priority, 0);
-  // ONNX Runtime workers compute for the control thread, so they run just below it.
+  // Helper threads serve the control thread, so they run just below it.
   options.worker_priority = std::max(control_priority - 1, 0);
   return options;
 }

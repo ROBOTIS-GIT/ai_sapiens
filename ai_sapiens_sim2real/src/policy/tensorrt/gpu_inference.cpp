@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
+// Author: Woojin Wie, Kiwoong Park
+
 #include <cuda_runtime_api.h>
 #include <pthread.h>
 #include <sched.h>
@@ -275,7 +277,8 @@ std::unique_ptr<ICudaEngine> build_wake_engine(IRuntime & runtime)
 class GpuWaker
 {
 public:
-  GpuWaker()
+  explicit GpuWaker(int priority)
+  : priority_(priority)
   {
     require(sem_init(&request_, 0, 0) == 0, "cannot create wake-up semaphore");
     runtime_.reset(createInferRuntime(logger()));
@@ -318,11 +321,11 @@ public:
 private:
   void loop()
   {
-    // Lowest FIFO priority: ahead of non-realtime work, behind the control thread.
     sched_param param{};
-    param.sched_priority = sched_get_priority_min(SCHED_FIFO);
-    if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &param) != 0) {
-      std::cerr << "[TensorRT] GPU wake-up worker runs without FIFO priority" << std::endl;
+    param.sched_priority = priority_;
+    if (priority_ > 0 && pthread_setschedparam(pthread_self(), SCHED_FIFO, &param) != 0) {
+      std::cerr << "[TensorRT] GPU wake-up worker cannot use FIFO priority " << priority_
+                << "; it runs with normal priority" << std::endl;
     }
     while (true) {
       if (sem_wait(&request_) != 0) {
@@ -351,6 +354,7 @@ private:
     check(cudaStreamSynchronize(stream_.get()));
   }
 
+  int priority_;
   sem_t request_;
   std::atomic<bool> pending_{false};
   std::atomic<bool> running_{true};
@@ -364,15 +368,16 @@ private:
 };
 
 // The CUDA context is process-wide, so one waker serves every policy. It lives while any
-// TensorRT policy does, which keeps its teardown out of library unload.
-std::shared_ptr<GpuWaker> shared_waker()
+// TensorRT policy does, which keeps its teardown out of library unload. Policies in one
+// process share the node's priority, so the first one sets it.
+std::shared_ptr<GpuWaker> shared_waker(int priority)
 {
   static std::mutex mutex;
   static std::weak_ptr<GpuWaker> instance;
   std::lock_guard<std::mutex> lock(mutex);
   auto waker = instance.lock();
   if (!waker) {
-    waker = std::make_shared<GpuWaker>();
+    waker = std::make_shared<GpuWaker>(priority);
     instance = waker;
   }
   return waker;
@@ -384,7 +389,7 @@ public:
   TensorRtInference(
     const std::string & path, const std::vector<std::string> & names,
     const std::vector<std::vector<int64_t>> & shapes, const std::string & output,
-    const std::vector<int64_t> & output_shape)
+    const std::vector<int64_t> & output_shape, const GpuWakeOptions & wake)
   : names_(names)
   {
     require_tensorrt_support(path);
@@ -407,10 +412,12 @@ public:
     check(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking));
     stream_.reset(stream);
     execute();  // All allocation, compilation and first execution precede policy activation.
-    try {
-      waker_ = shared_waker();
-    } catch (const std::exception & error) {
-      std::cerr << "[TensorRT] GPU wake-up unavailable: " << error.what() << std::endl;
+    if (wake.enabled) {
+      try {
+        waker_ = shared_waker(wake.priority);
+      } catch (const std::exception & error) {
+        std::cerr << "[TensorRT] GPU wake-up unavailable: " << error.what() << std::endl;
+      }
     }
   }
 
@@ -475,9 +482,9 @@ private:
 extern "C" GpuInference * create_gpu_inference(
   const std::string & path, const std::vector<std::string> & names,
   const std::vector<std::vector<int64_t>> & shapes, const std::string & output,
-  const std::vector<int64_t> & output_shape)
+  const std::vector<int64_t> & output_shape, const GpuWakeOptions & wake)
 {
-  return new TensorRtInference(path, names, shapes, output, output_shape);
+  return new TensorRtInference(path, names, shapes, output, output_shape, wake);
 }
 
 }  // namespace ai_sapiens_sim2real

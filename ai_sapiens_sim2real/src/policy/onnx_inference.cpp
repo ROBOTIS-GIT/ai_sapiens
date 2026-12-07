@@ -75,7 +75,7 @@ OnnxInference::OnnxInference(const std::string & model_path, const InferenceOpti
   load_output_metadata(model_path);
   allocate_action_buffer();
   if (options.device == "gpu") {
-    load_gpu_backend(model_path);
+    load_gpu_backend(model_path, {options.gpu_wakeup, options.worker_priority});
   }
   std::cout << "[OnnxInference] Active device: " << (using_gpu() ? "gpu (TensorRT FP32)" : "cpu")
             << std::endl;
@@ -83,14 +83,14 @@ OnnxInference::OnnxInference(const std::string & model_path, const InferenceOpti
 }
 
 // The TensorRT backend is a separate library so hosts without CUDA can still load this one.
-void OnnxInference::load_gpu_backend(const std::string & model_path)
+void OnnxInference::load_gpu_backend(const std::string & model_path, const GpuWakeOptions & wake)
 {
   try {
     gpu_library_ = std::make_unique<rcpputils::SharedLibrary>("libai_sapiens_tensorrt.so");
     auto create = reinterpret_cast<CreateGpuInference>(
       gpu_library_->get_symbol("create_gpu_inference"));
     gpu_.reset(create(model_path, input_names_, normalized_input_shapes_,
-        output_names_[0], normalized_output_shape_));
+        output_names_[0], normalized_output_shape_, wake));
     gpu_action_.resize(output_size_);
     gpu_active_ = true;
   } catch (const std::exception & error) {

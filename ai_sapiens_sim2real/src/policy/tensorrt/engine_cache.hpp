@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
+// Author: Woojin Wie
+
 #ifndef POLICY__TENSORRT__ENGINE_CACHE_HPP_
 #define POLICY__TENSORRT__ENGINE_CACHE_HPP_
 
