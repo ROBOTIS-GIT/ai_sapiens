@@ -2,6 +2,10 @@
 Changelog for package ai_sapiens_description
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.7.0 (2026-12-07)
+------------------
+* None
+
 0.6.0 (2026-12-07)
 ------------------
 * Added the K1 rev3 URDF, MuJoCo model, visual meshes, and revision-specific

@@ -2,6 +2,14 @@
 Changelog for package ai_sapiens
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.7.0 (2026-12-07)
+------------------
+* Added GPU-first Sim2Real policy inference with an explicit CPU option and
+  automatic CPU fallback.
+* Updated the K1 Docker setup to use the NVIDIA runtime and retain TensorRT
+  engines across container replacements.
+* Contributors: Kiwoong Park, Woojin Wie
+
 0.6.0 (2026-12-07)
 ------------------
 * Added K1 rev3 support and made it the default for hardware, MuJoCo, and RViz.

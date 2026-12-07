@@ -2,6 +2,10 @@
 Changelog for package ai_sapiens_bringup
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.7.0 (2026-12-07)
+------------------
+* None
+
 0.6.0 (2026-12-07)
 ------------------
 * Default to K1 rev3 in the hardware and MuJoCo launch files.
