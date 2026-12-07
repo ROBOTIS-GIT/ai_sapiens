@@ -65,7 +65,6 @@ def launch_setup(context):
         'model:=', model,
         ' ',
         'sim_mujoco:=true',
-        ' ankle_torque_guard:=', LaunchConfiguration('ankle_torque_guard'),
         ' ',
         'mujoco_viewer:=', LaunchConfiguration('mujoco_viewer'),
         ' ',

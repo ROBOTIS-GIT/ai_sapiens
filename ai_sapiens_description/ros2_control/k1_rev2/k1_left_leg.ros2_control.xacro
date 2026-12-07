@@ -94,6 +94,7 @@
         <param name="Drive Mode">64</param>
         <param name="Operating Mode">6</param>
         <command_interface name="Goal Position"/>
+        <command_interface name="Goal Torque"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
         <command_interface name="MIT D Gain"/>
@@ -114,6 +115,7 @@
         <param name="Drive Mode">64</param>
         <param name="Operating Mode">6</param>
         <command_interface name="Goal Position"/>
+        <command_interface name="Goal Torque"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
         <command_interface name="MIT D Gain"/>
@@ -134,6 +136,7 @@
         <param name="Drive Mode">65</param>
         <param name="Operating Mode">6</param>
         <command_interface name="Goal Position"/>
+        <command_interface name="Goal Torque"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
         <command_interface name="MIT D Gain"/>
@@ -154,6 +157,7 @@
         <param name="Drive Mode">64</param>
         <param name="Operating Mode">6</param>
         <command_interface name="Goal Position"/>
+        <command_interface name="Goal Torque"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
         <command_interface name="MIT D Gain"/>
@@ -175,12 +179,10 @@
         <param name="Operating Mode">6</param>
         <param name="Homing Offset">433</param>
         <command_interface name="Goal Position"/>
+        <command_interface name="Goal Torque"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
         <command_interface name="MIT D Gain"/>
-        <xacro:if value="$(arg ankle_torque_guard)">
-          <xacro:ankle_torque_interfaces/>
-        </xacro:if>
         <state_interface name="Present Position"/>
         <state_interface name="Present Velocity"/>
         <state_interface name="Present Current"/>
@@ -198,6 +200,7 @@
         <param name="Drive Mode">65</param>
         <param name="Operating Mode">6</param>
         <command_interface name="Goal Position"/>
+        <command_interface name="Goal Torque"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
         <command_interface name="MIT D Gain"/>

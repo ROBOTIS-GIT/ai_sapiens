@@ -55,7 +55,7 @@ public:
     const rclcpp::Time & time, const rclcpp::Duration & period) override;
 
 private:
-  /// Publish joint, IMU, and applied torque limit states from the simulation.
+  /// Publish joint and IMU states from the simulation.
   void publish_states();
 
   /// Stop the gantry service executor thread and drop the node.
@@ -76,7 +76,6 @@ private:
   {
     std::size_t joint;
     std::string goal;
-    double applied_nm;
   };
   std::vector<TorqueLimitGpio> torque_limits_;
   // Gantry ROS services (spun in a dedicated thread while active).

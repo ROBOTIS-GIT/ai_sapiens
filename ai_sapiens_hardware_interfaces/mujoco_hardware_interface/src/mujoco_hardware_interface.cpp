@@ -114,24 +114,22 @@ hardware_interface::CallbackReturn MujocoSystem::on_init(
 
   torque_limits_.clear();
   for (const auto & gpio : info_.gpios) {
-    const auto has = [](const auto & interfaces, const std::string & name) {
-        return std::any_of(interfaces.begin(), interfaces.end(),
-          [&](const auto & interface) {return interface.name == name;});
-      };
-    if (!has(gpio.command_interfaces, "Goal Torque")) {
+    if (std::none_of(gpio.command_interfaces.begin(), gpio.command_interfaces.end(),
+      [](const auto & interface) {return interface.name == "Goal Torque";}))
+    {
       continue;
     }
     const auto joint = std::find(joint_names_.begin(), joint_names_.end(),
       get_param(gpio.parameters, "joint", ""));
     const auto index = static_cast<std::size_t>(joint - joint_names_.begin());
-    if (joint == joint_names_.end() || !has(gpio.state_interfaces, "Goal Torque") ||
+    if (joint == joint_names_.end() ||
       std::any_of(torque_limits_.begin(), torque_limits_.end(),
         [index](const auto & limit) {return limit.joint == index;}))
     {
       RCLCPP_ERROR(get_logger(), "Invalid torque limit GPIO '%s'", gpio.name.c_str());
       return hardware_interface::CallbackReturn::ERROR;
     }
-    torque_limits_.push_back({index, gpio.name + "/Goal Torque", 0.0});
+    torque_limits_.push_back({index, gpio.name + "/Goal Torque"});
   }
 
   sim_ = std::make_shared<MujocoSimulation>();
@@ -161,10 +159,6 @@ hardware_interface::CallbackReturn MujocoSystem::on_configure(
 hardware_interface::CallbackReturn MujocoSystem::on_activate(
   const rclcpp_lifecycle::State & /*previous_state*/)
 {
-  for (auto & limit : torque_limits_) {
-    set_command(limit.goal, limit.applied_nm);
-    sim_->set_torque_limit(limit.joint, limit.applied_nm);
-  }
   if (viewer_enabled_) {
     viewer_ = std::make_unique<MujocoViewer>(sim_);
     viewer_->start();
@@ -205,8 +199,11 @@ hardware_interface::return_type MujocoSystem::write(
     cmd.kd = finite_or_zero(get_command(kd_cmd_[i]));
     sim_->set_command(i, cmd);
   }
-  for (auto & limit : torque_limits_) {
-    limit.applied_nm = sim_->set_torque_limit(limit.joint, get_command(limit.goal));
+  for (const auto & limit : torque_limits_) {
+    const double command = get_command(limit.goal);
+    if (std::isfinite(command) && command >= 0.0) {
+      sim_->set_torque_limit(limit.joint, command);
+    }
   }
   return hardware_interface::return_type::OK;
 }
@@ -220,9 +217,6 @@ void MujocoSystem::publish_states()
     set_state(eff_state_[i], state.effort);
   }
 
-  for (const auto & limit : torque_limits_) {
-    set_state(limit.goal, limit.applied_nm);
-  }
   const ImuState imu = sim_->imu_state();
   set_state("imu/orientation.w", imu.quat[0]);
   set_state("imu/orientation.x", imu.quat[1]);

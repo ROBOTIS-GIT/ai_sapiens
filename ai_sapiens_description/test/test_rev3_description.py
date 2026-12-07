@@ -69,8 +69,6 @@ def test_runtime_entry_point(options, scene, tmp_path):
     package = tmp_path / PACKAGE.name
     for directory in ('urdf/k1_rev3', 'ros2_control/k1_rev3'):
         shutil.copytree(PACKAGE / directory, package / directory)
-    shared_gpio = Path('ros2_control/ankle_torque_interfaces.xacro')
-    shutil.copyfile(PACKAGE / shared_gpio, package / shared_gpio)
     entry = package / 'urdf/k1_rev3/k1.urdf.xacro'
     with patch.object(xacro.substitution_args, '_eval_find',
                       side_effect=lambda name: str(tmp_path / name)):
@@ -110,8 +108,22 @@ def test_ankle_pitch_motor_configuration(model, offsets):
         motor = leg.find(f"gpio[@name='dxl{motor_id}']")
         assert motor.findtext("param[@name='ID']") == motor_id
         assert motor.findtext("param[@name='Homing Offset']") == expected
-        goal_torque = motor.find("command_interface[@name='Goal Torque']")
-        assert (goal_torque is not None) == (model in ('k1_rev2', 'k1_rev3'))
+
+
+@pytest.mark.parametrize('model', ['k1_rev1', 'k1_rev2', 'k1_rev3'])
+@pytest.mark.parametrize('sim_mujoco', ['true', 'false'])
+def test_lower_body_goal_torque_interfaces(model, sim_mujoco):
+    """Expose Goal Torque once per lower-body motor as a command on rev2 and rev3."""
+    with patch.object(xacro.substitution_args, '_eval_find',
+                      side_effect=lambda name: str(PACKAGE.parent / name)):
+        xml = xacro.process_file(str(PACKAGE / 'urdf' / model / 'k1.urdf.xacro'),
+                                 mappings={'sim_mujoco': sim_mujoco})
+    root = ET.fromstring(xml.toxml())
+    motors = [gpio.get('name') for gpio in root.findall('ros2_control/gpio')
+              for _ in gpio.findall("command_interface[@name='Goal Torque']")]
+    lower_body = [*range(21, 27), *range(31, 37), 41] if model != 'k1_rev1' else []
+    assert sorted(motors) == [f'dxl{i}' for i in lower_body]
+    assert root.find(".//state_interface[@name='Goal Torque']") is None
 
 
 def test_link_inertials_and_origins_match_mjcf():

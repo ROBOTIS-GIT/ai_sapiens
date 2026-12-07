@@ -62,7 +62,6 @@ def launch_setup(context):
         'mock_sensor_commands:=', mock_sensor_commands,
         ' ',
         'model:=', model,
-        ' ankle_torque_guard:=', LaunchConfiguration('ankle_torque_guard'),
     ])
 
     controller_manager_config = PathJoinSubstitution([
