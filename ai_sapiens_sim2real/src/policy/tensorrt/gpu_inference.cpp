@@ -13,8 +13,13 @@
 // limitations under the License.
 //
 #include <cuda_runtime_api.h>
+#include <pthread.h>
+#include <sched.h>
+#include <semaphore.h>
 
 #include <algorithm>
+#include <atomic>
+#include <cerrno>
 #include <cstring>
 #include <cstdlib>
 #include <filesystem>
@@ -22,9 +27,11 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <numeric>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -187,6 +194,140 @@ struct Buffer
   }
 };
 
+constexpr int32_t kWakeElements = 16;
+
+std::unique_ptr<ICudaEngine> build_wake_engine(IRuntime & runtime)
+{
+  std::unique_ptr<IBuilder> builder(createInferBuilder(logger()));
+  require(builder != nullptr, "cannot create wake-up builder");
+  std::unique_ptr<INetworkDefinition> network(builder->createNetworkV2(
+      1U << static_cast<unsigned>(NetworkDefinitionCreationFlag::kEXPLICIT_BATCH)));
+  require(network != nullptr, "cannot create wake-up network");
+  auto * input = network->addInput("wake_in", DataType::kFLOAT, Dims2{1, kWakeElements});
+  require(input != nullptr, "cannot add wake-up input");
+  auto * relu = network->addActivation(*input, ActivationType::kRELU);
+  require(relu != nullptr, "cannot add wake-up layer");
+  relu->getOutput(0)->setName("wake_out");
+  network->markOutput(*relu->getOutput(0));
+  std::unique_ptr<IBuilderConfig> config(builder->createBuilderConfig());
+  require(config != nullptr, "cannot create wake-up configuration");
+  config->setMemoryPoolLimit(MemoryPoolType::kWORKSPACE, 1ULL << 20);
+  std::unique_ptr<IHostMemory> plan(builder->buildSerializedNetwork(*network, *config));
+  require(plan != nullptr, "wake-up engine build failed");
+  std::unique_ptr<ICudaEngine> engine(runtime.deserializeCudaEngine(plan->data(), plan->size()));
+  require(engine != nullptr, "cannot load wake-up engine");
+  return engine;
+}
+
+// Jetson power-gates the idle GPU engine between 50 Hz policy steps, so the first launch
+// after the gap pays roughly 0.4 ms to ungate it. One process-wide worker runs a tiny
+// engine on request, one control period ahead, so policy inference starts on an awake GPU.
+class GpuWaker
+{
+public:
+  GpuWaker()
+  {
+    require(sem_init(&request_, 0, 0) == 0, "cannot create wake-up semaphore");
+    runtime_.reset(createInferRuntime(logger()));
+    require(runtime_ != nullptr, "cannot create wake-up runtime");
+    engine_ = build_wake_engine(*runtime_);
+    context_.reset(engine_->createExecutionContext());
+    require(context_ != nullptr, "cannot create wake-up context");
+    buffers_.reserve(engine_->getNbIOTensors());
+    for (int i = 0; i < engine_->getNbIOTensors(); ++i) {
+      buffers_.emplace_back(kWakeElements * sizeof(float));
+      require(context_->setTensorAddress(engine_->getIOTensorName(i),
+        buffers_.back().device.get()), "cannot bind wake-up tensor");
+    }
+    cudaStream_t stream;
+    check(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking));
+    stream_.reset(stream);
+    wake();  // Load the kernel before control starts.
+    worker_ = std::thread(&GpuWaker::loop, this);
+  }
+
+  ~GpuWaker()
+  {
+    running_ = false;
+    sem_post(&request_);
+    worker_.join();
+    sem_destroy(&request_);
+  }
+
+  GpuWaker(const GpuWaker &) = delete;
+  GpuWaker & operator=(const GpuWaker &) = delete;
+
+  // Called from the realtime thread. Never blocks; repeated requests collapse into one.
+  void request()
+  {
+    if (!pending_.exchange(true)) {
+      sem_post(&request_);
+    }
+  }
+
+private:
+  void loop()
+  {
+    // Lowest FIFO priority: ahead of non-realtime work, behind the control thread.
+    sched_param param{};
+    param.sched_priority = sched_get_priority_min(SCHED_FIFO);
+    if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &param) != 0) {
+      std::cerr << "[TensorRT] GPU wake-up worker runs without FIFO priority" << std::endl;
+    }
+    while (true) {
+      if (sem_wait(&request_) != 0) {
+        if (errno == EINTR) {
+          continue;
+        }
+        break;
+      }
+      if (!running_) {
+        break;
+      }
+      try {
+        wake();
+      } catch (const std::exception & error) {
+        // Inference still works without the wake-up; it only pays the ungate latency.
+        std::cerr << "[TensorRT] GPU wake-up stopped: " << error.what() << std::endl;
+        break;
+      }
+      pending_ = false;
+    }
+  }
+
+  void wake()
+  {
+    require(context_->enqueueV3(stream_.get()), "wake-up enqueue failed");
+    check(cudaStreamSynchronize(stream_.get()));
+  }
+
+  sem_t request_;
+  std::atomic<bool> pending_{false};
+  std::atomic<bool> running_{true};
+  std::unique_ptr<IRuntime> runtime_;
+  std::unique_ptr<ICudaEngine> engine_;
+  std::unique_ptr<IExecutionContext> context_;
+  std::vector<Buffer> buffers_;
+  std::unique_ptr<std::remove_pointer_t<cudaStream_t>, decltype(&cudaStreamDestroy)>
+  stream_{nullptr, cudaStreamDestroy};
+  std::thread worker_;
+};
+
+// The CUDA context is process-wide, so one waker serves every policy. It lives while any
+// TensorRT policy does, which keeps its teardown out of library unload.
+std::shared_ptr<GpuWaker> shared_waker()
+{
+  static std::mutex mutex;
+  static std::weak_ptr<GpuWaker> instance;
+  std::lock_guard<std::mutex> lock(mutex);
+  auto waker = instance.lock();
+  if (!waker) {
+    waker = std::make_shared<GpuWaker>();
+    instance = waker;
+  }
+  return waker;
+}
+
 class TensorRtInference : public GpuInference
 {
 public:
@@ -226,6 +367,11 @@ public:
     check(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking));
     stream_.reset(stream);
     execute();  // All allocation, compilation and first execution precede policy activation.
+    try {
+      waker_ = shared_waker();
+    } catch (const std::exception & error) {
+      std::cerr << "[TensorRT] GPU wake-up unavailable: " << error.what() << std::endl;
+    }
   }
 
   void run(
@@ -237,6 +383,13 @@ public:
     }
     execute();
     std::memcpy(output.data(), output_->host.get(), output_->bytes);
+  }
+
+  void prepare() override
+  {
+    if (waker_) {
+      waker_->request();
+    }
   }
 
 private:
@@ -275,6 +428,7 @@ private:
   std::unique_ptr<Buffer> output_;
   std::unique_ptr<std::remove_pointer_t<cudaStream_t>, decltype(&cudaStreamDestroy)>
   stream_{nullptr, cudaStreamDestroy};
+  std::shared_ptr<GpuWaker> waker_;
 };
 }  // namespace
 

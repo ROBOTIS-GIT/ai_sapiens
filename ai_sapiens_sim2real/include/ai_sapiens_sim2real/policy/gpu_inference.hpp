@@ -30,6 +30,8 @@ public:
   virtual void run(
     const std::unordered_map<std::string, std::vector<float>> & inputs,
     std::vector<float> & output) = 0;
+  // Non-blocking hint from the realtime thread that run() follows within one control period.
+  virtual void prepare() {}
 };
 
 using CreateGpuInference = GpuInference * (*)(

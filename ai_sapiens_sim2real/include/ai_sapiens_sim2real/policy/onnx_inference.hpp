@@ -64,6 +64,14 @@ public:
   std::vector<float> run(std::unordered_map<std::string, std::vector<float>> & obs);
 
   /**
+   * @brief Hint that run() follows within about one control period.
+   *
+   * Realtime safe. Lets the GPU backend wake the device ahead of the policy
+   * step; does nothing on CPU.
+   */
+  void prepare();
+
+  /**
    * @brief Get the last computed action (thread-safe).
    * @return Action vector
    */

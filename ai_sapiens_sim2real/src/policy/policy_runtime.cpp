@@ -292,6 +292,10 @@ bool PolicyRuntime::advance_policy_tick(const rclcpp::Duration & period)
   // Accumulate measured control periods and run the policy at configured step_dt.
   accumulated_period_ += period.seconds();
   if (accumulated_period_ < step_dt_) {
+    // Let the GPU backend wake the device one control period before the next policy step.
+    if (accumulated_period_ + period.seconds() >= step_dt_) {
+      inference_->prepare();
+    }
     return false;
   }
 

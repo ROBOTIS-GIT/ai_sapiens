@@ -47,3 +47,18 @@ TEST(InferenceDevice, ExplicitCpuAndDefaultPreservePolicyContract)
   inputs.clear();
   EXPECT_THROW(preferred.run(inputs), std::runtime_error);
 }
+
+TEST(InferenceDevice, PrepareKeepsPolicyContract)
+{
+  OnnxInference cpu(POLICY_FIXTURE, "cpu");
+  OnnxInference preferred(POLICY_FIXTURE);
+  std::unordered_map<std::string, std::vector<float>> inputs{{"obs", std::vector<float>(21)}};
+  inputs.at("obs")[2] = 0.5F;
+  inputs.at("obs")[3] = -0.25F;
+  // Repeated hints collapse into one wake-up and never change results.
+  cpu.prepare();
+  preferred.prepare();
+  preferred.prepare();
+  EXPECT_EQ(cpu.run(inputs), (std::vector<float>{0.5F, -0.25F}));
+  EXPECT_EQ(preferred.run(inputs), cpu.get_action());
+}

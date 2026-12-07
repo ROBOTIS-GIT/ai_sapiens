@@ -61,7 +61,7 @@ if(TENSORRT_INCLUDE_DIR AND TENSORRT_PARSER_INCLUDE_DIR AND CUDART_INCLUDE_DIR A
     ${TENSORRT_INCLUDE_DIR} ${TENSORRT_PARSER_INCLUDE_DIR} ${CUDART_INCLUDE_DIR})
   target_link_libraries(ai_sapiens_tensorrt PRIVATE ${CUDART_LIBRARY}
     ${TENSORRT_LIBRARY} ${TENSORRT_PARSER_LIBRARY} ${ONNXRUNTIME_LIBRARY}
-    onnx_proto protobuf::libprotobuf OpenSSL::Crypto)
+    onnx_proto protobuf::libprotobuf OpenSSL::Crypto Threads::Threads)
   install(TARGETS ai_sapiens_tensorrt LIBRARY DESTINATION lib)
 endif()
 

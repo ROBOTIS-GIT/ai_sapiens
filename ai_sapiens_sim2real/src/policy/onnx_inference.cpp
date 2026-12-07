@@ -132,6 +132,13 @@ void OnnxInference::log_model_summary(const std::string & model_path) const
             << ", size=" << output_size_ << ")" << std::endl;
 }
 
+void OnnxInference::prepare()
+{
+  if (using_gpu()) {
+    gpu_->prepare();
+  }
+}
+
 std::vector<float> OnnxInference::run(std::unordered_map<std::string, std::vector<float>> & obs)
 {
   validate_inputs(obs);
