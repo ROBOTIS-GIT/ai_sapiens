@@ -2,6 +2,13 @@
 Changelog for package ai_sapiens_description
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.6.0 (2026-12-07)
+------------------
+* Added the K1 rev3 URDF, MuJoCo model, visual meshes, and revision-specific
+  ros2_control configuration. RViz now defaults to K1 rev3.
+* Set explicit homing offsets for all 23 motors on each K1 revision.
+  Only the two rev2 ankle-pitch motors use nonzero offsets.
+
 0.5.0 (2026-11-23)
 ------------------
 * None
