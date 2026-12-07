@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -104,6 +105,11 @@ void MujocoSimulation::load(
   qvel_adr_ = std::move(qvel_addresses);
   act_id_ = std::move(actuator_ids);
   commands_.assign(joint_names.size(), JointCommand{});
+  for (int aid : act_id_) {
+    const auto * range = model_->actuator_forcerange + 2 * aid;
+    model_torque_limits_.push_back(model_->actuator_forcelimited[aid] ?
+      std::max(0.0, std::min(-range[0], range[1])) : std::numeric_limits<double>::infinity());
+  }
   imu_quat_adr_ = model_->sensor_adr[quat_id];
   imu_gyro_adr_ = model_->sensor_adr[gyro_id];
   imu_acc_adr_ = model_->sensor_adr[acc_id];
@@ -188,6 +194,22 @@ void MujocoSimulation::set_command(std::size_t joint_index, const JointCommand &
 {
   std::lock_guard<std::mutex> lock(mutex_);
   commands_[joint_index] = cmd;
+}
+
+double MujocoSimulation::set_torque_limit(std::size_t joint_index, double magnitude_nm)
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  const int aid = act_id_.at(joint_index);
+  if (!std::isfinite(magnitude_nm) || magnitude_nm < 0.0) {
+    return model_->actuator_forcelimited[aid] ?
+      model_->actuator_forcerange[2 * aid + 1] : model_torque_limits_[joint_index];
+  }
+  const double limit = std::min(magnitude_nm, model_torque_limits_[joint_index]);
+  // MuJoCo enforces this after applying the affine bias, including both PD and feedforward.
+  model_->actuator_forcelimited[aid] = 1;
+  model_->actuator_forcerange[2 * aid] = -limit;
+  model_->actuator_forcerange[2 * aid + 1] = limit;
+  return limit;
 }
 
 JointState MujocoSimulation::joint_state(std::size_t joint_index) const

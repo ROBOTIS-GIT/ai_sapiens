@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <limits>
 #include <cstdio>
 #include <memory>
 #include <stdexcept>
@@ -31,11 +32,11 @@
 
 namespace
 {
-std::string run_xacro()
+std::string run_xacro(const std::string & model = "k1_rev1")
 {
   const std::string cmd =
     "xacro " + ament_index_cpp::get_package_share_directory("ai_sapiens_description") +
-    "/urdf/k1_rev1/k1.urdf.xacro sim_mujoco:=true mujoco_viewer:=false mujoco_gantry:=true";
+    "/urdf/" + model + "/k1.urdf.xacro sim_mujoco:=true mujoco_viewer:=false mujoco_gantry:=true";
   std::string out;
   FILE * pipe = popen(cmd.c_str(), "r");
   if (pipe == nullptr) {
@@ -86,6 +87,62 @@ TEST_F(MujocoSystemTest, FullCycleThroughResourceManager)
     rm.write(t, period);
   }
   EXPECT_NEAR(pos_state.get_optional().value(), 0.8, 0.05);
+}
+
+TEST_F(MujocoSystemTest, GoalTorqueLimitsFullEffortAtEachAnkle)
+{
+  rclcpp::Node node("test_ankle_torque_limit");
+  hardware_interface::ResourceManager rm(
+    run_xacro("k1_rev3"), node.get_node_clock_interface(),
+    node.get_node_logging_interface(), true, 1000);
+  ASSERT_TRUE(rm.are_components_initialized());
+  auto left = rm.claim_command_interface("dxl25/Goal Torque");
+  auto right = rm.claim_command_interface("dxl35/Goal Torque");
+  EXPECT_FALSE(rm.state_interface_exists("dxl25/Goal Torque"));
+  EXPECT_FALSE(rm.state_interface_exists("dxl35/Goal Torque"));
+  EXPECT_FALSE(rm.state_interface_exists("dxl25/Realtime Tick"));
+  EXPECT_FALSE(rm.state_interface_exists("dxl35/Realtime Tick"));
+  auto effort_l = rm.claim_state_interface("left_ankle_pitch_joint/effort");
+  auto effort_r = rm.claim_state_interface("right_ankle_pitch_joint/effort");
+  auto target = rm.claim_command_interface("left_ankle_pitch_joint/position");
+  auto gain = rm.claim_command_interface("left_ankle_pitch_joint/proportional");
+  auto ff = rm.claim_command_interface("right_ankle_pitch_joint/feedforward");
+  auto knee_ff = rm.claim_command_interface("left_knee_joint/feedforward");
+  auto knee_effort = rm.claim_state_interface("left_knee_joint/effort");
+  ASSERT_TRUE(knee_ff.set_value(15.0));
+  ASSERT_TRUE(target.set_value(1.0));
+  ASSERT_TRUE(gain.set_value(500.0));
+  ASSERT_TRUE(ff.set_value(-200.0));
+  const auto period = rclcpp::Duration::from_seconds(0.001);
+  rclcpp::Time t(0, 0);
+  auto step = [&]() {
+      for (int i = 0; i < 4; ++i) {
+        t += period;
+        rm.write(t, period);
+        rm.read(t, period);
+      }
+    };
+  step();
+  EXPECT_NEAR(effort_l.get_optional().value(), 96.864, 1e-6);
+  EXPECT_NEAR(effort_r.get_optional().value(), -96.864, 1e-6);
+  EXPECT_NEAR(knee_effort.get_optional().value(), 15.0, 1e-6);
+  ASSERT_TRUE(left.set_value(4.5));
+  ASSERT_TRUE(right.set_value(9.0));
+  step();
+  EXPECT_NEAR(effort_l.get_optional().value(), 4.5, 1e-6);
+  EXPECT_NEAR(effort_r.get_optional().value(), -9.0, 1e-6);
+  ASSERT_TRUE(left.set_value(std::numeric_limits<double>::quiet_NaN()));
+  ASSERT_TRUE(right.set_value(140.0));
+  step();
+  EXPECT_NEAR(effort_l.get_optional().value(), 4.5, 1e-6);
+  EXPECT_NEAR(effort_r.get_optional().value(), -96.864, 1e-6);
+  ASSERT_TRUE(left.set_value(-1.0));
+  step();
+  EXPECT_NEAR(effort_l.get_optional().value(), 4.5, 1e-6);
+  EXPECT_NEAR(knee_effort.get_optional().value(), 15.0, 1e-6);
+  ASSERT_TRUE(left.set_value(0.0));
+  step();
+  EXPECT_DOUBLE_EQ(effort_l.get_optional().value(), 0.0);
 }
 
 TEST_F(MujocoSystemTest, GantryServices)

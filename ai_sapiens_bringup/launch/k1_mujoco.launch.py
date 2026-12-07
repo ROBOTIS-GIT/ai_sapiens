@@ -15,8 +15,9 @@
 #
 # Author: Kiwoong Park
 
+from ai_sapiens_bringup.ankle_torque_guard import declare_ankle_torque_guard, safety_controller_parameters
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, RegisterEventHandler
+from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler
 from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.substitutions import Command, FindExecutable, LaunchConfiguration, PathJoinSubstitution
@@ -31,6 +32,7 @@ def generate_launch_description():
                               description='Whether to execute rviz2'),
         DeclareLaunchArgument('model', default_value='k1_rev3',
                               description='Model name.'),
+        declare_ankle_torque_guard(),
         DeclareLaunchArgument('mujoco_viewer', default_value='true',
                               description='Show the MuJoCo viewer window.'),
         DeclareLaunchArgument('mujoco_gantry', default_value='true',
@@ -41,6 +43,11 @@ def generate_launch_description():
                               description='Linux joystick device read by RadioMaster hardware.'),
     ]
 
+    return LaunchDescription(declared_arguments + [OpaqueFunction(function=launch_setup)])
+
+
+def launch_setup(context):
+    guarded = LaunchConfiguration('ankle_torque_guard').perform(context) == 'true'
     start_rviz = LaunchConfiguration('start_rviz')
     model = LaunchConfiguration('model')
     robot_description_content = Command([
@@ -81,10 +88,17 @@ def generate_launch_description():
         'robot_description': ParameterValue(robot_description_content, value_type=str)
     }
 
+    manager_parameters = [robot_description, controller_manager_config]
+    impedance_controllers = ['joint_group_impedance_controller']
+    safety_parameters = safety_controller_parameters(model.perform(context), guarded)
+    if safety_parameters:
+        manager_parameters.extend(safety_parameters)
+        impedance_controllers.extend(['safety_controller', '--activate-as-group'])
+
     control_node = Node(
         package='controller_manager',
         executable='ros2_control_node',
-        parameters=[robot_description, controller_manager_config],
+        parameters=manager_parameters,
         output='both',
     )
 
@@ -124,7 +138,7 @@ def generate_launch_description():
     joint_group_impedance_controller_spawner = Node(
         package='controller_manager',
         executable='spawner',
-        arguments=['joint_group_impedance_controller'],
+        arguments=impedance_controllers,
         output='screen'
     )
 
@@ -135,13 +149,8 @@ def generate_launch_description():
         )
     )
 
-    return LaunchDescription(
-        declared_arguments + [
-            control_node,
-            robot_state_pub_node,
-            joint_state_broadcaster_spawner,
-            rc_broadcaster_spawner,
-            joint_group_impedance_controller_spawner,
-            delay_rviz_after_joint_state_broadcaster_spawner,
-        ]
-    )
+    return [
+        control_node, robot_state_pub_node, joint_state_broadcaster_spawner,
+        rc_broadcaster_spawner, joint_group_impedance_controller_spawner,
+        delay_rviz_after_joint_state_broadcaster_spawner,
+    ]
