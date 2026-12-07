@@ -33,7 +33,9 @@ struct ProfileSettings
 class YieldProfile
 {
 public:
-  bool configure(const std::vector<double> & bins, double safety_factor, const ProfileSettings & settings);
+  bool configure(
+    const std::vector<double> & bins, double safety_factor,
+    const ProfileSettings & settings);
   double limit(double position_rad) const;
 
 private:

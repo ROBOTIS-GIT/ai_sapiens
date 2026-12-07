@@ -202,7 +202,7 @@ double MujocoSimulation::set_torque_limit(std::size_t joint_index, double magnit
   const int aid = act_id_.at(joint_index);
   if (!std::isfinite(magnitude_nm) || magnitude_nm < 0.0) {
     return model_->actuator_forcelimited[aid] ?
-      model_->actuator_forcerange[2 * aid + 1] : model_torque_limits_[joint_index];
+           model_->actuator_forcerange[2 * aid + 1] : model_torque_limits_[joint_index];
   }
   const double limit = std::min(magnitude_nm, model_torque_limits_[joint_index]);
   // MuJoCo enforces this after applying the affine bias, including both PD and feedforward.

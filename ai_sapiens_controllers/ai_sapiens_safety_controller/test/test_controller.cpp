@@ -102,8 +102,12 @@ TEST_P(SafetyControllerTest, WritesIndependentCeilingsUsingNamedInterfaces)
   }
   std::vector<hardware_interface::LoanedCommandInterface> cmd_if;
   std::vector<hardware_interface::LoanedStateInterface> state_if;
-  for (auto & h : commands) {cmd_if.emplace_back(h);}
-  for (auto & h : states) {state_if.emplace_back(h);}
+  for (auto & h : commands) {
+    cmd_if.emplace_back(h);
+  }
+  for (auto & h : states) {
+    state_if.emplace_back(h);
+  }
   ctrl->assign_interfaces(std::move(cmd_if), std::move(state_if));
   const double missing = std::numeric_limits<double>::quiet_NaN();
   q[1] = missing;

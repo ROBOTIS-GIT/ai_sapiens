@@ -15,7 +15,10 @@
 #
 # Author: Kiwoong Park
 
-from ai_sapiens_bringup.ankle_torque_guard import declare_ankle_torque_guard, safety_controller_parameters
+from ai_sapiens_bringup.ankle_torque_guard import (
+    declare_ankle_torque_guard,
+    safety_controller_parameters,
+)
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler
 from launch.conditions import IfCondition

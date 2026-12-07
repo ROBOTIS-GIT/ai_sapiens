@@ -69,7 +69,8 @@ public:
   void set_hang_height(double pelvis_z);
 
   void set_command(std::size_t joint_index, const JointCommand & cmd);
-  /// Set a symmetric actuator force ceiling, bounded by the loaded model. Returns the applied value.
+  /// Set a symmetric actuator force ceiling, bounded by the loaded model.
+  /// Returns the applied value.
   double set_torque_limit(std::size_t joint_index, double magnitude_nm);
   JointState joint_state(std::size_t joint_index) const;
   ImuState imu_state() const;

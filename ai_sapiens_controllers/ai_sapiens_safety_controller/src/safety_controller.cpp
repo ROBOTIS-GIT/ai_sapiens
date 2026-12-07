@@ -41,7 +41,7 @@ template<typename Interfaces>
 size_t find_interface(const Interfaces & interfaces, const std::string & name)
 {
   const auto found = std::find_if(interfaces.begin(), interfaces.end(), [&](const auto & iface) {
-    return iface.get_name() == name;
+        return iface.get_name() == name;
   });
   return static_cast<size_t>(found - interfaces.begin());
 }
@@ -62,12 +62,12 @@ public:
       get_node()->declare_parameter<std::vector<double>>("fixed_limits_nm", {}, fixed);
       get_node()->declare_parameter<std::vector<double>>("yield_limits_nm", {}, fixed);
       get_node()->declare_parameter<double>("safety_factor", 1.0, fixed);
-      for (const auto * name : {"first_bin_deg", "bin_width_deg", "max_torque_nm"})
-      {
+      for (const auto * name : {"first_bin_deg", "bin_width_deg", "max_torque_nm"}) {
         get_node()->declare_parameter<double>(name, 0.0, fixed);
       }
     } catch (const std::exception & e) {
-      RCLCPP_ERROR(get_node()->get_logger(), "Cannot declare safety controller parameters: %s", e.what());
+      RCLCPP_ERROR(get_node()->get_logger(), "Cannot declare safety controller parameters: %s",
+          e.what());
       return CallbackReturn::ERROR;
     }
     return CallbackReturn::SUCCESS;
@@ -98,7 +98,8 @@ public:
       if (motor.empty() || std::find(motors_.begin(), motors_.end(), motor) != motors_.end() ||
         !std::isfinite(fixed_limits[i]) || fixed_limits[i] <= 0.0)
       {
-        RCLCPP_ERROR(get_node()->get_logger(), "Invalid fixed torque limit or GPIO '%s'", motor.c_str());
+        RCLCPP_ERROR(get_node()->get_logger(), "Invalid fixed torque limit or GPIO '%s'",
+            motor.c_str());
         return CallbackReturn::ERROR;
       }
       motors_.push_back(motor);

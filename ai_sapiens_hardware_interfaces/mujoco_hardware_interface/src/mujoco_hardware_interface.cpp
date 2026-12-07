@@ -124,7 +124,7 @@ hardware_interface::CallbackReturn MujocoSystem::on_init(
     const auto index = static_cast<std::size_t>(joint - joint_names_.begin());
     if (joint == joint_names_.end() ||
       std::any_of(torque_limits_.begin(), torque_limits_.end(),
-        [index](const auto & limit) {return limit.joint == index;}))
+      [index](const auto & limit) {return limit.joint == index;}))
     {
       RCLCPP_ERROR(get_logger(), "Invalid torque limit GPIO '%s'", gpio.name.c_str());
       return hardware_interface::CallbackReturn::ERROR;
