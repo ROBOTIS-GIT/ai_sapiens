@@ -39,7 +39,7 @@ TEST_P(SafetyControllerTest, WritesIndependentCeilingsUsingNamedInterfaces)
     "dxl21", "dxl22", "dxl23", "dxl24", "dxl26", "dxl31", "dxl32", "dxl33", "dxl34",
     "dxl36", "dxl41"};
   const std::vector<double> fixed_limits{
-    96.864, 96.864, 96.864, 96.864, 47.277, 96.864, 96.864, 96.864, 96.864, 47.277, 96.864};
+    96.33, 96.33, 96.33, 96.33, 44.27, 96.33, 96.33, 96.33, 96.33, 44.27, 96.33};
   params.node_options.parameter_overrides({
     rclcpp::Parameter("ankle_torque_guard", guarded),
     rclcpp::Parameter("joints",
