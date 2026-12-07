@@ -102,6 +102,7 @@
         <param name="ID">31</param>
         <param name="Drive Mode">65</param>
         <param name="Operating Mode">6</param>
+        <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
@@ -122,6 +123,7 @@
         <param name="ID">32</param>
         <param name="Drive Mode">64</param>
         <param name="Operating Mode">6</param>
+        <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
@@ -142,6 +144,7 @@
         <param name="ID">33</param>
         <param name="Drive Mode">65</param>
         <param name="Operating Mode">6</param>
+        <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
@@ -162,6 +165,7 @@
         <param name="ID">34</param>
         <param name="Drive Mode">65</param>
         <param name="Operating Mode">6</param>
+        <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
@@ -203,6 +207,7 @@
         <param name="ID">36</param>
         <param name="Drive Mode">65</param>
         <param name="Operating Mode">6</param>
+        <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
@@ -223,6 +228,7 @@
         <param name="ID">41</param>
         <param name="Drive Mode">64</param>
         <param name="Operating Mode">6</param>
+        <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>

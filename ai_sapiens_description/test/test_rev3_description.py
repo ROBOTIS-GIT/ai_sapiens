@@ -92,9 +92,9 @@ def test_runtime_entry_point(options, scene, tmp_path):
 
 
 @pytest.mark.parametrize('model, offsets', [
-    ('k1_rev1', (None, None)),
+    ('k1_rev1', ('0', '0')),
     ('k1_rev2', ('433', '-433')),
-    ('k1_rev3', (None, None)),
+    ('k1_rev3', ('0', '0')),
 ])
 def test_ankle_pitch_homing_offsets(model, offsets):
     """Check the register parameters generated for both physical ankle-pitch motors."""
