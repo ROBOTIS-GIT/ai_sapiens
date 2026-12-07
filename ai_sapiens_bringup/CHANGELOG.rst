@@ -4,7 +4,10 @@ Changelog for package ai_sapiens_bringup
 
 0.7.0 (2026-12-07)
 ------------------
-* None
+* Started the K1 safety controller on hardware and in MuJoCo. The
+  ``ankle_torque_guard`` launch argument, enabled by default on K1 rev2 and
+  rev3, applies its angle-dependent ankle pitch limits.
+* Contributors: Woojin Wie
 
 0.6.0 (2026-12-07)
 ------------------

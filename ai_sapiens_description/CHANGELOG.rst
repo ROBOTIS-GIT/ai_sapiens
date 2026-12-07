@@ -4,7 +4,8 @@ Changelog for package ai_sapiens_description
 
 0.7.0 (2026-12-07)
 ------------------
-* None
+* Exposed lower-body Goal Torque commands on K1 rev2 and rev3.
+* Contributors: Woojin Wie
 
 0.6.0 (2026-12-07)
 ------------------

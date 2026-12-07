@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <package format="3">
   <name>ai_sapiens_safety_controller</name>
-  <version>0.5.0</version>
+  <version>0.7.0</version>
   <description>Lower-body motor torque limits for K1 impedance control.</description>
   <maintainer email="pyo@robotis.com">Pyo</maintainer>
   <license>Apache-2.0</license>

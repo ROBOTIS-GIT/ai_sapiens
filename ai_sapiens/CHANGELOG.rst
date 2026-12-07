@@ -8,6 +8,8 @@ Changelog for package ai_sapiens
   automatic CPU fallback.
 * Updated the K1 Docker setup to use the NVIDIA runtime and retain TensorRT
   engines across container replacements.
+* Added the K1 safety controller, which limits ankle pitch torque by angle
+  and caps lower-body motor torque on K1 rev2 and rev3.
 * Contributors: Kiwoong Park, Woojin Wie
 
 0.6.0 (2026-12-07)
