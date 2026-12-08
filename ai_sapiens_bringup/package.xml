@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>ai_sapiens_bringup</name>
-  <version>0.6.0</version>
+  <version>0.7.0</version>
   <description>Launch and controller configuration for the AI Sapiens K1 robot stack</description>
   <maintainer email="pyo@robotis.com">Pyo</maintainer>
   <license>Apache-2.0</license>
@@ -10,8 +10,10 @@
 
   <exec_depend>ai_sapiens_description</exec_depend>
   <exec_depend>mujoco_hardware_interface</exec_depend>
+  <exec_depend>ai_sapiens_safety_controller</exec_depend>
   <exec_depend>ai_sapiens_joint_group_impedance_controller</exec_depend>
   <exec_depend>ai_sapiens_rc_broadcaster</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
   <exec_depend>controller_manager</exec_depend>
   <exec_depend>imu_sensor_broadcaster</exec_depend>
   <exec_depend>joint_state_broadcaster</exec_depend>

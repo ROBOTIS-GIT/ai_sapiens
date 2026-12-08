@@ -27,6 +27,7 @@
 #include "ai_sapiens_sim2real/command_publishers/joint_command_publisher.hpp"
 #include "ai_sapiens_sim2real/controllers/mode_controller.hpp"
 #include "ai_sapiens_sim2real/controllers/policy_controller.hpp"
+#include "ai_sapiens_sim2real/policy/onnx_inference.hpp"
 #include "ai_sapiens_sim2real/sensor_handles/imu_sensor_handle.hpp"
 #include "ai_sapiens_sim2real/sensor_handles/joint_states_sensor_handle.hpp"
 #include "ai_sapiens_sim2real/config/root_config.hpp"
@@ -72,6 +73,8 @@ int Sim2RealNode::run()
 
 void Sim2RealNode::declare_node_parameters()
 {
+  node_->declare_parameter<std::string>("device", kDefaultInferenceDevice);
+  node_->declare_parameter<bool>("gpu_wakeup", true);
   node_->declare_parameter<std::string>("config_path", "");
   node_->declare_parameter<std::string>("imu_topic", "/imu_sensor_broadcaster/imu");
   node_->declare_parameter<std::string>("joint_states_topic", "/joint_states");

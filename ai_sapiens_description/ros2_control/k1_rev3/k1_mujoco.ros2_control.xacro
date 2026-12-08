@@ -52,6 +52,59 @@
       <xacro:mj_joint name="right_elbow_joint"/>
       <xacro:mj_joint name="right_wrist_roll_joint"/>
 
+      <gpio name="dxl21">
+        <param name="joint">left_hip_pitch_joint</param>
+        <command_interface name="Goal Torque"/>
+      </gpio>
+      <gpio name="dxl22">
+        <param name="joint">left_hip_roll_joint</param>
+        <command_interface name="Goal Torque"/>
+      </gpio>
+      <gpio name="dxl23">
+        <param name="joint">left_hip_yaw_joint</param>
+        <command_interface name="Goal Torque"/>
+      </gpio>
+      <gpio name="dxl24">
+        <param name="joint">left_knee_joint</param>
+        <command_interface name="Goal Torque"/>
+      </gpio>
+      <gpio name="dxl25">
+        <param name="joint">left_ankle_pitch_joint</param>
+        <command_interface name="Goal Torque"/>
+      </gpio>
+      <gpio name="dxl26">
+        <param name="joint">left_ankle_roll_joint</param>
+        <command_interface name="Goal Torque"/>
+      </gpio>
+      <gpio name="dxl31">
+        <param name="joint">right_hip_pitch_joint</param>
+        <command_interface name="Goal Torque"/>
+      </gpio>
+      <gpio name="dxl32">
+        <param name="joint">right_hip_roll_joint</param>
+        <command_interface name="Goal Torque"/>
+      </gpio>
+      <gpio name="dxl33">
+        <param name="joint">right_hip_yaw_joint</param>
+        <command_interface name="Goal Torque"/>
+      </gpio>
+      <gpio name="dxl34">
+        <param name="joint">right_knee_joint</param>
+        <command_interface name="Goal Torque"/>
+      </gpio>
+      <gpio name="dxl35">
+        <param name="joint">right_ankle_pitch_joint</param>
+        <command_interface name="Goal Torque"/>
+      </gpio>
+      <gpio name="dxl36">
+        <param name="joint">right_ankle_roll_joint</param>
+        <command_interface name="Goal Torque"/>
+      </gpio>
+      <gpio name="dxl41">
+        <param name="joint">waist_yaw_joint</param>
+        <command_interface name="Goal Torque"/>
+      </gpio>
+
       <sensor name="imu">
         <state_interface name="linear_acceleration.x"/>
         <state_interface name="linear_acceleration.y"/>
