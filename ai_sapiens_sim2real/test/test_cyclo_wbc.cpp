@@ -83,6 +83,11 @@ observations: {cyclo_wbc_human: {schema: cyclo.wbc.human.v1, topic: test_human}}
   deliver(0, true);
   auto values = obs.compute();
   ASSERT_EQ(values.size(), 750 + 5 * width);
+  // The capture age compute() used is kept for diagnostics and cleared when read.
+  const float fresh_age_ms = obs.take_max_age_ms();
+  EXPECT_GT(fresh_age_ms, 0.0f);
+  EXPECT_LT(fresh_age_ms, 100.0f);
+  EXPECT_FLOAT_EQ(obs.take_max_age_ms(), 0.0f);
   for (size_t t = 0; t < 10; ++t) {
     EXPECT_FLOAT_EQ(values[t * 75], 21.9f);
     EXPECT_FLOAT_EQ(values[t * 75 + 23], -22.f);
@@ -106,6 +111,7 @@ observations: {cyclo_wbc_human: {schema: cyclo.wbc.human.v1, topic: test_human}}
   }
   ASSERT_TRUE(obs.available());
   values = obs.compute();
+  EXPECT_GE(obs.take_max_age_ms(), 150.0f);  // the pose held across the dropout
   for (size_t t = 0; t < 5; ++t) {
     for (size_t j = 0; j < width; ++j) {
       EXPECT_FLOAT_EQ(values[750 + t * width + j],

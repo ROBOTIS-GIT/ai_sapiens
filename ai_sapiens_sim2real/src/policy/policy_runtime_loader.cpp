@@ -126,6 +126,7 @@ LoadedPolicyRuntimes::Entry PolicyRuntimeLoader::load_runtime(
     if (behavior.mimic) {throw std::runtime_error("Cyclo WBC human encoder requires kind: policy");}
     const auto & joints = data->joint_map.controller_joint_names;
     auto observations = std::make_unique<CycloHumanObservation>(node_, config, joints, data);
+    auto * human = observations.get();
     auto * policy = add_runtime(data, std::make_unique<PolicyRuntime>(
           node_, behavior.name, behavior.policy_path.string(), config, joints, data,
           nullptr, std::move(observations)));
@@ -140,6 +141,7 @@ LoadedPolicyRuntimes::Entry PolicyRuntimeLoader::load_runtime(
       data, policy, [policy]() {return policy->inputs_available();},
       config.joint_properties().position_limits, behavior.startup_seconds,
       behavior.mode_transition_seconds);
+    session->set_input_age([human]() {return human->take_max_age_ms();});
     // Cyclo-BFM's export split at its latent next to it (human_encoder.onnx,
     // decoder.onnx): the RT step runs the split (as MorphMimic 204) and the z32
     // goes out on /ai_sapiens/wbc/latent.

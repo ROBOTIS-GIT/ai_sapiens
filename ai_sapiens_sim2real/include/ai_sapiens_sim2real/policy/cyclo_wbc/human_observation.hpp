@@ -2,6 +2,7 @@
 #ifndef AI_SAPIENS_SIM2REAL__POLICY__CYCLO_WBC__HUMAN_OBSERVATION_HPP_
 #define AI_SAPIENS_SIM2REAL__POLICY__CYCLO_WBC__HUMAN_OBSERVATION_HPP_
 
+#include <atomic>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -25,6 +26,8 @@ public:
     rclcpp::Node::SharedPtr node, const Sim2RealConfig & config,
     const std::vector<std::string> & joints, const SharedControlData * data);
   bool available() override;
+  // Largest capture age compute() used since the last call (non-RT diagnostics).
+  float take_max_age_ms() {return max_age_ms_.exchange(0.0f, std::memory_order_relaxed);}
   void reset() override
   {
     history_.reset();
@@ -61,6 +64,7 @@ private:
   // Only read/written by the policy inference thread.
   int64_t last_used_capture_ns_{0};
   std::chrono::steady_clock::time_point first_used_at_{};
+  std::atomic<float> max_age_ms_{0.0f};
   bool fresh(const Sample & sample) const;
   std::chrono::nanoseconds age(const Sample & sample) const;
   rclcpp::Clock::SharedPtr clock_;

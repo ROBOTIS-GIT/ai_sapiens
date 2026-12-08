@@ -1200,3 +1200,24 @@ TEST(OperatorSessionRuntime, TheEntryOffsetStaysInsideTheJointLimits)
   }
   EXPECT_NEAR(f.session->target_command().position[0], 0.95f, 1e-6f);  // offset decayed
 }
+
+TEST(OperatorSessionRuntime, ReportsThePolicyInputAgeWhileActive)
+{
+  SessionFixture f;
+  int taken = 0;
+  f.session->set_input_age([&taken]() {++taken; return 123.0f;});
+  testing::internal::CaptureStderr();
+  f.session->flush_diagnostics();  // no policy step yet: nothing to report
+  EXPECT_EQ(taken, 0);
+  f.session->enter();
+  ASSERT_EQ(f.session->update(rclcpp::Duration::from_seconds(0.02)),
+    ai_sapiens_sim2real::PolicyUpdateResult::TargetReady);
+  f.session->flush_diagnostics();
+  // Once per five seconds: the next step's flush stays quiet.
+  ASSERT_EQ(f.session->update(rclcpp::Duration::from_seconds(0.02)),
+    ai_sapiens_sim2real::PolicyUpdateResult::TargetReady);
+  f.session->flush_diagnostics();
+  const auto log = testing::internal::GetCapturedStderr();
+  EXPECT_EQ(taken, 1);
+  EXPECT_NE(log.find("teleop_cyclo_bfm input age max 123 ms"), std::string::npos) << log;
+}
