@@ -371,16 +371,17 @@ directions, the way the upstream GR00T SONIC VLA runner drives the C++ loop
 `checkpoint` is `<source_checkpoint_sha256 first 16 hex>@<step>` from the
 model's `training_contract.json`: tokens mean something only to their own
 checkpoint, so a latent state drops chunks of another one (several SONIC
-models can share a command topic). MorphMimic is a single packed graph without
-an exposed token; it neither publishes nor accepts one.
+models can share a command topic). MorphMimic and Cyclo-BFM publish their
+32-value latent on the same topic when their split graphs are installed
+(MorphMimic in POSE only); neither accepts one.
 
-An `input: latent` state (K1: `MimicLatentGearSonic` 206)
+An `input: latent` state (K1: `MimicLatentGearSonic`, not on the RC selector yet)
 needs no operator device. It runs the decoder on the command's token for now
 (`tokens[k]` belongs to `k * dt` after receipt; a newer chunk replaces it) and
 holds the last token for `reference_timeout`; without a fresh token it runs the
 encoder's IDLE stand. LATENT <-> IDLE switches blend over
 `mode_transition_seconds`; ramp, entry transition, joint range, effort checks
-and the mimic tilt failsafe are the same as for the operator states. Sending
+and the tilt failsafe are the same as for the operator states. Sending
 chunks of several tokens (the upstream VLA sends 40 every 0.4 s) keeps the
 robot on the VLA's plan through network jitter.
 
