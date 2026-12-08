@@ -40,7 +40,7 @@ std::string single_input(const OnnxInference & model, int64_t size, const std::s
 }
 
 /**
- * GR00T SONIC encoder/decoder.
+ * GEAR-SONIC encoder/decoder.
  *   IDLE: robot-branch idle encoder. POSE: SMPL encoder on the reference, heading fixed
  *   per POSE epoch. Decoder on the token and the 750-value history.
  */

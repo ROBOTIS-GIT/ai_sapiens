@@ -251,7 +251,7 @@ state_behaviors:
   # history, heading alignment and inference. The asset folder is the model as
   # its WBC deploys it, installed per robot under an asset root; without it the
   # state is unavailable (optional). See README "WBC teleop".
-  #   model sonic: SONIC export, smpl_reference
+  #   model sonic (GEAR-SONIC): SONIC export, smpl_reference
   #   model morph (MorphMimic): native release, human_reference
   # Each state runs with its model's deployment settings (the deploy branch's
   # K1_WBC_* values the robots ran with).
