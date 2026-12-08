@@ -116,10 +116,12 @@ TEST_P(SafetyControllerTest, WritesIndependentCeilingsUsingNamedInterfaces)
   q[1] = missing;
   if (guarded) {
     EXPECT_EQ(ctrl->on_activate(state), CallbackReturn::FAILURE);
+    q = {missing, 0.3};
+    EXPECT_EQ(ctrl->on_activate(state), CallbackReturn::FAILURE);
     EXPECT_EQ(cap, (std::array<double, 2>{}));
     EXPECT_EQ(fixed_commands, std::vector<double>(fixed_gpios.size(), 0.0));
   }
-  q[1] = 0.3;
+  q = {-0.3, 0.0};
   ASSERT_EQ(ctrl->on_activate(state), CallbackReturn::SUCCESS);
   EXPECT_EQ(cap, expected_ankles(20, 8));
 
@@ -156,6 +158,11 @@ TEST_P(SafetyControllerTest, WritesIndependentCeilingsUsingNamedInterfaces)
   step(0.001);
   EXPECT_EQ(cap, expected_ankles(8, 20));
   ASSERT_EQ(ctrl->on_deactivate(state), CallbackReturn::SUCCESS);
+  if (guarded) {
+    q = {missing, missing};
+    EXPECT_EQ(ctrl->on_activate(state), CallbackReturn::FAILURE);
+    q = {0.3, -0.3};
+  }
   EXPECT_EQ(cap, expected_ankles(8, 20));
   ASSERT_EQ(ctrl->on_activate(state), CallbackReturn::SUCCESS);
   EXPECT_EQ(cap, expected_ankles(8, 20));

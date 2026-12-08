@@ -20,6 +20,7 @@
 #include <cmath>
 #include <exception>
 #include <limits>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -157,11 +158,25 @@ public:
         return CallbackReturn::ERROR;
       }
     }
-    if (!update_ankle_limits()) {
-      RCLCPP_ERROR(get_node()->get_logger(), "Cannot activate without valid ankle pitch limits");
-      return CallbackReturn::FAILURE;
+    std::array<TorqueGuard, 2> initial_guards{};
+    if (guard_enabled_) {
+      std::array<double, 2> initial_limits{};
+      for (size_t side = 0; side < joints_.size(); ++side) {
+        const auto cap = read_ankle_limit(side, initial_guards[side]);
+        if (!cap) {
+          RCLCPP_ERROR(get_node()->get_logger(), "Cannot activate without a valid %s/position",
+            joints_[side].c_str());
+          return CallbackReturn::FAILURE;
+        }
+        initial_limits[side] = *cap;
+      }
+      std::copy(initial_limits.begin(), initial_limits.end(), limits_.begin());
     }
-    return write_limits() ? CallbackReturn::SUCCESS : CallbackReturn::ERROR;
+    if (!write_limits()) {
+      return CallbackReturn::ERROR;
+    }
+    guard_ = initial_guards;
+    return CallbackReturn::SUCCESS;
   }
 
   CallbackReturn on_deactivate(const rclcpp_lifecycle::State &) override
@@ -187,15 +202,19 @@ private:
       return true;
     }
     for (size_t side = 0; side < joints_.size(); ++side) {
-      const auto position = state_interfaces_[input_[side]].get_optional<double>();
-      const auto cap = guard_[side].update(
-        profile_, position.value_or(std::numeric_limits<double>::quiet_NaN()));
+      const auto cap = read_ankle_limit(side, guard_[side]);
       if (!cap) {
         return false;
       }
       limits_[side] = *cap;
     }
     return true;
+  }
+
+  std::optional<double> read_ankle_limit(size_t side, TorqueGuard & guard)
+  {
+    const auto position = state_interfaces_[input_[side]].get_optional<double>();
+    return guard.update(profile_, position.value_or(std::numeric_limits<double>::quiet_NaN()));
   }
 
   bool write_limits()
