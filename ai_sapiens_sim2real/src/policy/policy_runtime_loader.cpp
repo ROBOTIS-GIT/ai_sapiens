@@ -150,7 +150,8 @@ LoadedPolicyRuntimes::Entry PolicyRuntimeLoader::load_runtime(
       std::filesystem::exists(dir / "decoder.onnx"))
     {
       auto split = std::make_unique<CycloSplitInference>(
-        dir / "human_encoder.onnx", dir / "decoder.onnx", behavior.policy_path);
+        dir / "human_encoder.onnx", dir / "decoder.onnx", behavior.policy_path,
+        inference_options(*node_));
       policy->set_inference([raw = split.get()](auto & obs) {return raw->run(obs);});
       session->enable_latent(std::move(split), "/ai_sapiens/wbc/latent");
     }
