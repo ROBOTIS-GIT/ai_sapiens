@@ -3,12 +3,17 @@ FROM ros:jazzy
 WORKDIR /root
 
 ARG ONNXRUNTIME_VERSION
+ARG INSTALL_JETSON_TENSORRT=auto
 
-COPY scripts/install_onnxruntime.sh /tmp/install_onnxruntime.sh
+COPY scripts/install_onnxruntime.sh scripts/install_jetson_tensorrt.sh /tmp/
 RUN apt-get update && \
     apt-get install -y --no-install-recommends curl ca-certificates unzip && \
     bash /tmp/install_onnxruntime.sh "$ONNXRUNTIME_VERSION" && \
-    rm -rf /var/lib/apt/lists/* /tmp/install_onnxruntime.sh
+    if [ "$INSTALL_JETSON_TENSORRT" = "1" ] || \
+       { [ "$INSTALL_JETSON_TENSORRT" = "auto" ] && [ "$(dpkg --print-architecture)" = "arm64" ]; }; then \
+      bash /tmp/install_jetson_tensorrt.sh; \
+    fi && \
+    rm -rf /var/lib/apt/lists/* /tmp/install_onnxruntime.sh /tmp/install_jetson_tensorrt.sh
 
 ENV COLCON_WS=/root/ros2_ws
 WORKDIR ${COLCON_WS}

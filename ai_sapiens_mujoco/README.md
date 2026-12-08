@@ -39,6 +39,9 @@ bringup, and `ai_sapiens_sim2real` in three tmux panes:
 ./src/ai_sapiens/run_k1_tmux.sh --sim
 ```
 
+To select a model revision, pass `--model=k1_rev2` (or `model:=k1_rev2`).
+Omitting the option uses the bringup launch default.
+
 To use a RadioMaster USB transmitter as the MuJoCo RC input:
 
 ```bash

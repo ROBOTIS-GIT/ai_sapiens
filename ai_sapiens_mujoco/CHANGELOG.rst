@@ -2,6 +2,15 @@
 Changelog for package ai_sapiens_mujoco
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.7.0 (2026-12-07)
+------------------
+* Applied per-joint torque limits in the MuJoCo simulation.
+* Contributors: Woojin Wie
+
+0.6.0 (2026-12-07)
+------------------
+* None
+
 0.5.0 (2026-11-23)
 ------------------
 * None

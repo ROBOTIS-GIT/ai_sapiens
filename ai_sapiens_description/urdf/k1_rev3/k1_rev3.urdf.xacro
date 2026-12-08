@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="k1">
+    <xacro:include filename="$(find ai_sapiens_description)/urdf/k1_rev3/k1.urdf"/>
+  </xacro:macro>
+</robot>

@@ -69,6 +69,9 @@ public:
   void set_hang_height(double pelvis_z);
 
   void set_command(std::size_t joint_index, const JointCommand & cmd);
+  /// Set a symmetric actuator force ceiling, bounded by the loaded model.
+  /// Returns the applied value.
+  double set_torque_limit(std::size_t joint_index, double magnitude_nm);
   JointState joint_state(std::size_t joint_index) const;
   ImuState imu_state() const;
 
@@ -101,6 +104,7 @@ private:
   double accumulator_{0.0};
   std::vector<int> qpos_adr_, qvel_adr_, act_id_;
   std::vector<JointCommand> commands_;
+  std::vector<double> model_torque_limits_;
   int imu_quat_adr_{-1}, imu_gyro_adr_{-1}, imu_acc_adr_{-1};
   int gantry_body_{-1}, gantry_mocap_{-1}, gantry_eq_{-1}, gantry_robot_body_{-1};
   int robot_free_qpos_adr_{-1};
