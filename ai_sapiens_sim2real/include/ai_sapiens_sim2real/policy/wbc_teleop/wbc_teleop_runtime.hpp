@@ -28,23 +28,12 @@
 
 #include "ai_sapiens_sim2real/config/wbc_teleop_behavior.hpp"
 #include "ai_sapiens_sim2real/interfaces/policy_runtime_base.hpp"
+#include "ai_sapiens_sim2real/policy/teleop_common.hpp"
 #include "ai_sapiens_sim2real/policy/wbc_teleop/wbc_teleop_model.hpp"
 #include "ai_sapiens_sim2real/shared_control_data.hpp"
 
 namespace ai_sapiens_sim2real
 {
-
-// Why an active wbc_teleop state handed control back.
-enum class WbcTeleopLoss
-{
-  None,
-  TeleopSourceStale,         // the device relay's status stopped
-  TeleopSourceStopped,       // the operator ended the session (OFF)
-  TeleopSourceRecalibrated,  // a new calibration session started
-  OperatorIdle,              // pose_switch: the operator left POSE
-};
-
-const char * wbc_teleop_loss_name(WbcTeleopLoss loss);
 
 /**
  * @brief Whole-body teleoperation policy run inside sim2real.
@@ -95,15 +84,14 @@ public:
 private:
   using ReferenceMode = wbc_teleop::ReferenceMode;
 
-  WbcTeleopLoss check_teleop_source() const;
+  const char * check_teleop_source() const;
   ReferenceMode select_mode();
   ReferenceMode select_latent_mode();
   void record_latent(ReferenceMode mode);
-  void publish_latents();
   void read_robot_state();
   void run_policy(ReferenceMode mode);
   bool shape_target(ReferenceMode mode);
-  PolicyUpdateResult request_loss_state(WbcTeleopLoss loss);
+  PolicyUpdateResult request_loss_state(const char * loss);
   PolicyUpdateResult reject(const char * reason, size_t joint, float value);
 
   rclcpp::Node::SharedPtr node_;
@@ -126,10 +114,11 @@ private:
 
   wbc_teleop::RobotState robot_;
   wbc_teleop::JointArray policy_target_{};
-  wbc_teleop::JointArray last_target_{}, crossfade_start_{}, crossfade_offset_{};
-  wbc_teleop::JointArray entry_posture_{}, startup_offset_{};
-  size_t startup_steps_{0};
-  size_t startup_total_{0};
+  wbc_teleop::JointArray last_target_{}, crossfade_start_{};
+  wbc_teleop::JointArray entry_posture_{};
+  // initial_offset: entry, and IDLE <-> POSE instead of the crossfade.
+  DecayingOffset startup_offset_{wbc_teleop::kTeleopJoints};
+  DecayingOffset mode_offset_{wbc_teleop::kTeleopJoints};
 
   double accumulated_{0.0};
   size_t active_steps_{0};
@@ -145,7 +134,7 @@ private:
   size_t consecutive_rejections_{0};
 
   // Written on the RT thread, logged by flush_diagnostics().
-  std::atomic<WbcTeleopLoss> pending_loss_log_{WbcTeleopLoss::None};
+  std::atomic<const char *> pending_loss_log_{nullptr};
   std::atomic<const char *> pending_rejection_{nullptr};
   std::atomic<size_t> pending_rejection_joint_{0};
   std::atomic<float> pending_rejection_value_{0.0f};
@@ -182,18 +171,7 @@ private:
   std::chrono::steady_clock::time_point last_timing_log_{};
 
   // Latent output: the RT thread fills the ring, flush_diagnostics() publishes.
-  struct LatentRow
-  {
-    int64_t stamp_ns;
-    ReferenceMode mode;
-    std::array<float, wbc_teleop::kLatentValues> token;
-  };
-  static constexpr size_t kLatentRing = 128;  // 2.5 s of steps
-  std::array<LatentRow, kLatentRing> latent_rows_{};
-  std::atomic<size_t> latent_written_{0};
-  size_t latent_published_{0};
-  rclcpp::Publisher<ai_sapiens_interfaces::msg::WbcLatent>::SharedPtr latent_publisher_;
-  ai_sapiens_interfaces::msg::WbcLatent latent_msg_;
+  std::unique_ptr<LatentPublisher> latent_publisher_;
 };
 
 }  // namespace ai_sapiens_sim2real

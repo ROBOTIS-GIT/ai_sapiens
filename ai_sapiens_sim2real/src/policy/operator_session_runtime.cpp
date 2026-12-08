@@ -32,6 +32,7 @@ OperatorSessionRuntime::OperatorSessionRuntime(
 : node_(std::move(node)), name_(std::move(name)), on_loss_(std::move(on_loss)),
   source_(source), requests_(&data->requests), inner_(inner),
   inputs_available_(std::move(inputs_available)), position_limits_(std::move(position_limits)),
+  offset_(inner->controlled_joints().size()),
   startup_steps_(static_cast<size_t>(std::round(startup_seconds / step_dt))),
   transition_steps_(static_cast<size_t>(std::round(mode_transition_seconds / step_dt))),
   data_(data)
@@ -39,26 +40,14 @@ OperatorSessionRuntime::OperatorSessionRuntime(
   const size_t n = inner_->controlled_joints().size();
   target_.resize(n);
   entry_posture_.resize(n);
-  offset_.resize(n);
-}
-
-void OperatorSessionRuntime::start_offset(const std::vector<float> & from)
-{
-  for (size_t i = 0; i < offset_.size(); ++i) {
-    offset_[i] = from[i] - inner_->target_command().position[i];
-  }
-  offset_steps_ = 0;
 }
 
 void OperatorSessionRuntime::enable_latent(
   std::unique_ptr<CycloSplitInference> split, const std::string & topic)
 {
   split_ = std::move(split);
-  latent_publisher_ = node_->create_publisher<ai_sapiens_interfaces::msg::WbcLatent>(
-    topic, rclcpp::QoS(50));
-  latent_msg_.state = name_;
-  latent_msg_.checkpoint = split_->checkpoint();
-  latent_msg_.token.resize(CycloSplitInference::kLatent);
+  latent_ = std::make_unique<LatentPublisher>(
+    *node_, topic, name_, split_->checkpoint(), CycloSplitInference::kLatent);
 }
 
 void OperatorSessionRuntime::enter()
@@ -73,22 +62,13 @@ void OperatorSessionRuntime::enter()
   target_ = inner_->target_command();
   first_target_ = true;
   was_pose_ = source_->mode == TeleopSourceMode::Pose;
-  offset_steps_ = offset_total_ = 0;
+  offset_.clear();
 }
 
 const char * OperatorSessionRuntime::session_loss() const
 {
-  if (!source_->is_status_fresh) {
-    return "teleop_source_stale";
-  }
-  if (source_->mode == TeleopSourceMode::Off || !source_->is_calibrated) {
-    return "teleop_source_stopped";
-  }
-  if (source_->calibration_id != entry_calibration_id_) {
-    return "teleop_source_recalibrated";
-  }
-  if (source_->pose_switch && source_->mode == TeleopSourceMode::Idle) {
-    return "operator_idle";
+  if (const char * loss = teleop_session_loss(*source_, entry_calibration_id_)) {
+    return loss;
   }
   if (inputs_available_ && !inputs_available_()) {
     return "policy_input_unavailable";
@@ -116,20 +96,16 @@ PolicyUpdateResult OperatorSessionRuntime::update(const rclcpp::Duration & perio
     steps_since_flush_.fetch_add(1, std::memory_order_relaxed);
     const bool pose = source_->mode == TeleopSourceMode::Pose;
     if (first_target_) {
-      start_offset(entry_posture_);      // entry: from the measured posture
-      offset_total_ = startup_steps_;
+      offset_.start(entry_posture_.data(), startup_steps_);        // from the measured posture
       first_target_ = false;
     } else if (pose != was_pose_) {
-      start_offset(target_.position);    // IDLE <-> POSE: from the last target
-      offset_total_ = transition_steps_;
+      offset_.start(target_.position.data(), transition_steps_);  // from the last target
     }
     was_pose_ = pose;
     target_ = inner_->target_command();
-    if (offset_steps_ < offset_total_) {
-      const float alpha = static_cast<float>(++offset_steps_) /
-        static_cast<float>(offset_total_);
-      for (size_t i = 0; i < offset_.size(); ++i) {
-        target_.position[i] += (1.0f - alpha) * offset_[i];
+    if (offset_.active()) {
+      offset_.apply(target_.position.data());
+      for (size_t i = 0; i < target_.position.size(); ++i) {
         // The inner runtime checked its target before the offset: stay in its limits.
         if (i < position_limits_.size() && position_limits_[i]) {
           target_.position[i] = std::clamp(
@@ -138,14 +114,9 @@ PolicyUpdateResult OperatorSessionRuntime::update(const rclcpp::Duration & perio
       }
     }
   }
-  if (latent_publisher_ && result == PolicyUpdateResult::TargetReady) {
-    const size_t k = written_.load(std::memory_order_relaxed);
-    auto & row = rows_[k % kRing];
-    row.stamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-      std::chrono::system_clock::now().time_since_epoch()).count();
-    row.pose = source_->mode == TeleopSourceMode::Pose;
-    row.token = split_->latent();
-    written_.store(k + 1, std::memory_order_release);
+  if (latent_ && result == PolicyUpdateResult::TargetReady) {
+    latent_->record(
+      split_->latent().data(), source_->mode == TeleopSourceMode::Pose ? "POSE" : "IDLE");
   }
   return result;
 }
@@ -161,19 +132,8 @@ PolicyUpdateResult OperatorSessionRuntime::request_loss(const char * reason)
 void OperatorSessionRuntime::flush_diagnostics()
 {
   inner_->flush_diagnostics();
-  if (latent_publisher_) {
-    const size_t written = written_.load(std::memory_order_acquire);
-    if (written - published_ > kRing) {
-      published_ = written - kRing;
-    }
-    for (; published_ < written; ++published_) {
-      const auto & row = rows_[published_ % kRing];
-      latent_msg_.header.stamp = rclcpp::Time(row.stamp_ns, RCL_SYSTEM_TIME);
-      latent_msg_.sequence = static_cast<uint32_t>(published_ + 1);
-      latent_msg_.mode = row.pose ? "POSE" : "IDLE";
-      std::copy(row.token.begin(), row.token.end(), latent_msg_.token.begin());
-      latent_publisher_->publish(latent_msg_);
-    }
+  if (latent_) {
+    latent_->publish();
   }
   steps_since_log_ += steps_since_flush_.exchange(0, std::memory_order_acq_rel);
   const auto now = std::chrono::steady_clock::now();

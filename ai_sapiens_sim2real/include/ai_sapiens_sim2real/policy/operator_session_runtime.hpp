@@ -30,9 +30,9 @@
 #include <rclcpp/rclcpp.hpp>
 
 #include "ai_sapiens_sim2real/interfaces/policy_runtime_base.hpp"
-#include "ai_sapiens_interfaces/msg/wbc_latent.hpp"
 #include "ai_sapiens_sim2real/policy/cyclo_wbc/split_inference.hpp"
 #include "ai_sapiens_sim2real/policy/policy_runtime.hpp"
+#include "ai_sapiens_sim2real/policy/teleop_common.hpp"
 #include "ai_sapiens_sim2real/policy/teleop_source_input.hpp"
 #include "ai_sapiens_sim2real/shared_control_data.hpp"
 
@@ -109,10 +109,9 @@ private:
   std::atomic<const char *> pending_loss_{nullptr};
 
   // initial_offset (entry, IDLE <-> POSE)
-  void start_offset(const std::vector<float> & from);
   JointCommand target_;
-  std::vector<float> entry_posture_, offset_;
-  size_t offset_steps_{0}, offset_total_{0};
+  std::vector<float> entry_posture_;
+  DecayingOffset offset_;
   size_t startup_steps_, transition_steps_;
   bool first_target_{true};
   bool was_pose_{false};
@@ -123,19 +122,8 @@ private:
   int steps_since_log_{0};
   std::chrono::steady_clock::time_point last_age_log_{};
 
-  struct LatentRow
-  {
-    int64_t stamp_ns{0};
-    bool pose{false};
-    std::array<float, CycloSplitInference::kLatent> token{};
-  };
-  static constexpr size_t kRing = 128;
   std::unique_ptr<CycloSplitInference> split_;
-  rclcpp::Publisher<ai_sapiens_interfaces::msg::WbcLatent>::SharedPtr latent_publisher_;
-  ai_sapiens_interfaces::msg::WbcLatent latent_msg_;
-  std::array<LatentRow, kRing> rows_{};
-  std::atomic<size_t> written_{0};
-  size_t published_{0};
+  std::unique_ptr<LatentPublisher> latent_;
 };
 
 }  // namespace ai_sapiens_sim2real
