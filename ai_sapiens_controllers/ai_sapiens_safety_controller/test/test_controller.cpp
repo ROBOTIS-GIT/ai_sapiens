@@ -18,7 +18,10 @@
 
 #include <algorithm>
 #include <array>
+#include <future>
 #include <limits>
+#include <mutex>
+#include <shared_mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -127,6 +130,16 @@ TEST_P(SafetyControllerTest, WritesIndependentCeilingsUsingNamedInterfaces)
       EXPECT_EQ(fixed_commands, fixed_limits);
     };
   q = {0.02, -0.3};
+  {
+    // Hold the left ankle handle from a different thread than update().
+    std::unique_lock<std::shared_mutex> lock(commands.back().get_mutex());
+    auto step_with_contention = std::async(std::launch::async, [&]() {
+          return ctrl->update(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.001));
+        });
+    EXPECT_EQ(step_with_contention.get(), return_type::OK);
+    EXPECT_EQ(cap, expected_ankles(20, 20));
+    EXPECT_EQ(fixed_commands, fixed_limits);
+  }
   step(0.0021);
   EXPECT_EQ(cap, expected_ankles(8, 20));
   for (int i = 0; i < 500; ++i) {

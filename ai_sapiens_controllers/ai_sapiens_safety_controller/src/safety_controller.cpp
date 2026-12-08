@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <exception>
 #include <limits>
@@ -105,6 +106,7 @@ public:
       motors_.push_back(motor);
     }
     output_.resize(motors_.size());
+    next_write_warning_.assign(motors_.size(), std::chrono::steady_clock::time_point{});
     const auto bins = get_node()->get_parameter("yield_limits_nm").as_double_array();
     const double sf = get_node()->get_parameter("safety_factor").as_double();
     const auto param = [&](const char * name) {return get_node()->get_parameter(name).as_double();};
@@ -170,7 +172,12 @@ public:
 
   return_type update(const rclcpp::Time &, const rclcpp::Duration &) override
   {
-    return update_ankle_limits() && write_limits() ? return_type::OK : return_type::ERROR;
+    if (!update_ankle_limits()) {
+      return return_type::ERROR;
+    }
+    // Retry missed writes with the current limits on the next control cycle.
+    write_limits();
+    return return_type::OK;
   }
 
 private:
@@ -197,6 +204,12 @@ private:
     for (size_t i = 0; i < output_.size(); ++i) {
       if (!command_interfaces_[output_[i]].set_value(limits_[i])) {
         ok = false;
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= next_write_warning_[i]) {
+          RCLCPP_WARN(get_node()->get_logger(), "Could not set %s/Goal Torque to %.2f Nm",
+            motors_[i].c_str(), limits_[i]);
+          next_write_warning_[i] = now + std::chrono::seconds(1);
+        }
       }
     }
     return ok;
@@ -210,6 +223,7 @@ private:
   YieldProfile profile_;
   std::array<TorqueGuard, 2> guard_;
   std::vector<size_t> output_;
+  std::vector<std::chrono::steady_clock::time_point> next_write_warning_;
   std::array<size_t, 2> input_{};
 };
 
