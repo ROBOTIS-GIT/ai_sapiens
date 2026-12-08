@@ -55,6 +55,7 @@ TEST(YieldProfile, UsesMeasuredAngleBinAndRoundsDown)
   bins[48] = 10.01;
   bins.back() = 4.5;
   ASSERT_TRUE(p.configure(bins, 1.5, settings));
+  EXPECT_DOUBLE_EQ(p.minimum_limit(), 3);
   EXPECT_DOUBLE_EQ(p.limit(0), 13.33);
   EXPECT_DOUBLE_EQ(p.limit(1.25 * rad), 6.67);
   EXPECT_DOUBLE_EQ(p.limit(2.25 * rad), 13.33);
@@ -96,6 +97,7 @@ TEST(YieldProfile, AcceptsDifferentModelGridAndTorqueRating)
   std::vector<double> bins(20, 18);
   bins[10] = 7;
   ASSERT_TRUE(p.configure(bins, 1, other));
+  EXPECT_DOUBLE_EQ(p.minimum_limit(), 7);
   EXPECT_DOUBLE_EQ(p.limit(.03), 7);
   EXPECT_DOUBLE_EQ(p.limit(-.5), 18);
   EXPECT_DOUBLE_EQ(p.limit(.9), 18);

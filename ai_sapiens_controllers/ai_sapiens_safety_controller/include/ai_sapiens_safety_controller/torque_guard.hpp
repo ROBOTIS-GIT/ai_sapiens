@@ -37,6 +37,7 @@ public:
     const std::vector<double> & bins, double safety_factor,
     const ProfileSettings & settings);
   double limit(double position_rad) const;
+  double minimum_limit() const;
 
 private:
   ProfileSettings settings_{};
@@ -46,6 +47,7 @@ private:
 class TorqueGuard
 {
 public:
+  bool has_limit() const {return last_limit_.has_value();}
   std::optional<double> update(const YieldProfile & profile, double position_rad);
 
 private:

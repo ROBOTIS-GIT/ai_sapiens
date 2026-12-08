@@ -20,7 +20,6 @@
 #include <cmath>
 #include <exception>
 #include <limits>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -118,6 +117,7 @@ public:
         "Invalid ankle torque curve, operating range or safety factor");
       return CallbackReturn::ERROR;
     }
+    minimum_limit_ = profile_.minimum_limit();
     limits_.assign(joints_.size(), settings.max_torque_nm);
     limits_.insert(limits_.end(), fixed_limits.begin(), fixed_limits.end());
     guard_ = {};
@@ -149,33 +149,23 @@ public:
     for (size_t i = 0; i < commands.size(); ++i) {
       output_[i] = find_interface(command_interfaces_, commands[i]);
       if (output_[i] == command_interfaces_.size()) {
+        RCLCPP_ERROR(get_node()->get_logger(), "Missing interface %s", commands[i].c_str());
         return CallbackReturn::ERROR;
       }
     }
     for (size_t i = 0; i < states.size(); ++i) {
       input_[i] = find_interface(state_interfaces_, states[i]);
       if (input_[i] == state_interfaces_.size()) {
+        RCLCPP_ERROR(get_node()->get_logger(), "Missing interface %s", states[i].c_str());
         return CallbackReturn::ERROR;
       }
     }
-    std::array<TorqueGuard, 2> initial_guards{};
-    if (guard_enabled_) {
-      std::array<double, 2> initial_limits{};
-      for (size_t side = 0; side < joints_.size(); ++side) {
-        const auto cap = read_ankle_limit(side, initial_guards[side]);
-        if (!cap) {
-          RCLCPP_ERROR(get_node()->get_logger(), "Cannot activate without a valid %s/position",
-            joints_[side].c_str());
-          return CallbackReturn::FAILURE;
-        }
-        initial_limits[side] = *cap;
-      }
-      std::copy(initial_limits.begin(), initial_limits.end(), limits_.begin());
-    }
+    guard_ = {};
+    update_ankle_limits(true);
     if (!write_limits()) {
+      RCLCPP_ERROR(get_node()->get_logger(), "Failed to initialize lower-body torque limits");
       return CallbackReturn::ERROR;
     }
-    guard_ = initial_guards;
     return CallbackReturn::SUCCESS;
   }
 
@@ -187,34 +177,34 @@ public:
 
   return_type update(const rclcpp::Time &, const rclcpp::Duration &) override
   {
-    if (!update_ankle_limits()) {
-      return return_type::ERROR;
-    }
+    update_ankle_limits(false);
     // Retry missed writes with the current limits on the next control cycle.
     write_limits();
     return return_type::OK;
   }
 
 private:
-  bool update_ankle_limits()
+  void update_ankle_limits(bool activating)
   {
     if (!guard_enabled_) {
-      return true;
+      return;
     }
     for (size_t side = 0; side < joints_.size(); ++side) {
-      const auto cap = read_ankle_limit(side, guard_[side]);
-      if (!cap) {
-        return false;
+      const bool had_feedback = guard_[side].has_limit();
+      const auto position = state_interfaces_[input_[side]].get_optional<double>();
+      const auto cap = guard_[side].update(
+        profile_, position.value_or(std::numeric_limits<double>::quiet_NaN()));
+      limits_[side] = cap.value_or(minimum_limit_);
+      if (activating && !cap) {
+        RCLCPP_WARN(get_node()->get_logger(),
+          "Waiting for %s/position; requesting the minimum profile limit %.2f Nm on %s",
+          joints_[side].c_str(), minimum_limit_, motors_[side].c_str());
+      } else if (!activating && !had_feedback && cap) {
+        RCLCPP_INFO(get_node()->get_logger(),
+          "Received %s/position; switching %s to its angle-dependent limit %.2f Nm",
+          joints_[side].c_str(), motors_[side].c_str(), *cap);
       }
-      limits_[side] = *cap;
     }
-    return true;
-  }
-
-  std::optional<double> read_ankle_limit(size_t side, TorqueGuard & guard)
-  {
-    const auto position = state_interfaces_[input_[side]].get_optional<double>();
-    return guard.update(profile_, position.value_or(std::numeric_limits<double>::quiet_NaN()));
   }
 
   bool write_limits()
@@ -240,6 +230,7 @@ private:
   std::vector<std::string> motors_;
   std::vector<double> limits_;
   YieldProfile profile_;
+  double minimum_limit_{};
   std::array<TorqueGuard, 2> guard_;
   std::vector<size_t> output_;
   std::vector<std::chrono::steady_clock::time_point> next_write_warning_;

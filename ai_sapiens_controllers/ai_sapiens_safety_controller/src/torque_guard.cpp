@@ -58,6 +58,11 @@ bool YieldProfile::configure(
   return true;
 }
 
+double YieldProfile::minimum_limit() const
+{
+  return limits_.empty() ? 0.0 : *std::min_element(limits_.begin(), limits_.end());
+}
+
 double YieldProfile::limit(double position_rad) const
 {
   if (limits_.empty() || !std::isfinite(position_rad)) {
