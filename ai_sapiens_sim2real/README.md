@@ -361,7 +361,7 @@ GR00T SONIC is an encoder (reference -> 64-value motion token) and a decoder
 (token + robot history -> joint action). sim2real exposes the token in both
 directions, the way the upstream GR00T SONIC VLA runner drives the C++ loop
 (its "latent protocol v4"), as ROS 2 messages any Zenoh client can use
-(`zenoh_ros2_sdk`, no ROS installation; see the `wbc_latent_link` client):
+(`zenoh_ros2_sdk`, no ROS installation):
 
 | Direction | Topic | Type | When |
 | --- | --- | --- | --- |
