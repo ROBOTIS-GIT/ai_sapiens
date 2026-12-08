@@ -25,18 +25,6 @@
 namespace ai_sapiens_sim2real
 {
 
-const char * wbc_teleop_loss_name(WbcTeleopLoss loss)
-{
-  switch (loss) {
-    case WbcTeleopLoss::None: return "none";
-    case WbcTeleopLoss::TeleopSourceStale: return "teleop_source_stale";
-    case WbcTeleopLoss::TeleopSourceStopped: return "teleop_source_stopped";
-    case WbcTeleopLoss::TeleopSourceRecalibrated: return "teleop_source_recalibrated";
-    case WbcTeleopLoss::OperatorIdle: return "operator_idle";
-  }
-  return "unknown";
-}
-
 WbcTeleopRuntime::WbcTeleopRuntime(
   rclcpp::Node::SharedPtr node, WbcTeleopBehavior behavior, SharedControlData * shared_data)
 : node_(std::move(node)),
@@ -74,11 +62,8 @@ WbcTeleopRuntime::WbcTeleopRuntime(
     checkpoint_key_ = wbc_teleop::checkpoint_key(checkpoint_);
   }
   if (!behavior_.latent_topic.empty() && model_->latent() != nullptr) {
-    latent_publisher_ = node_->create_publisher<ai_sapiens_interfaces::msg::WbcLatent>(
-      behavior_.latent_topic, rclcpp::QoS(50));
-    latent_msg_.state = behavior_.name;
-    latent_msg_.checkpoint = checkpoint_;
-    latent_msg_.token.resize(model_->latent_size());
+    latent_publisher_ = std::make_unique<LatentPublisher>(
+      *node_, behavior_.latent_topic, behavior_.name, checkpoint_, model_->latent_size());
   }
 
   if (const char * trace = std::getenv("WBC_TELEOP_TRACE")) {
@@ -109,6 +94,7 @@ void WbcTeleopRuntime::reset()
   model_->reset();
   active_steps_ = 0;
   crossfade_steps_ = crossfade_total_ = 0;
+  mode_offset_.clear();
   last_mode_ = ReferenceMode::None;
   in_gap_ = false;
   has_requested_loss_state_ = false;
@@ -139,9 +125,8 @@ void WbcTeleopRuntime::enter()
   read_robot_state();
   last_target_ = robot_.q;  // slew limiting starts from the measured posture
   entry_posture_ = robot_.q;
-  startup_steps_ = 0;
-  startup_total_ = behavior_.startup == "initial_offset" ?
-    static_cast<size_t>(std::round(behavior_.startup_seconds / behavior_.policy_dt)) : 0U;
+  startup_offset_.start(entry_posture_.data(), behavior_.startup == "initial_offset" ?
+    static_cast<size_t>(std::round(behavior_.startup_seconds / behavior_.policy_dt)) : 0U);
   std::fill(output_->feedforward.begin(), output_->feedforward.end(), 0.0f);
 }
 
@@ -150,7 +135,7 @@ PolicyUpdateResult WbcTeleopRuntime::update(const rclcpp::Duration & period)
   if (has_requested_loss_state_) {
     return PolicyUpdateResult::TargetUnavailable;
   }
-  if (const auto loss = check_teleop_source(); loss != WbcTeleopLoss::None) {
+  if (const char * loss = check_teleop_source()) {
     return request_loss_state(loss);
   }
   accumulated_ += period.seconds();
@@ -173,24 +158,10 @@ PolicyUpdateResult WbcTeleopRuntime::update(const rclcpp::Duration & period)
   return PolicyUpdateResult::TargetReady;
 }
 
-WbcTeleopLoss WbcTeleopRuntime::check_teleop_source() const
+const char * WbcTeleopRuntime::check_teleop_source() const
 {
-  if (teleop_ == nullptr) {
-    return WbcTeleopLoss::None;  // a latent state without an operator device
-  }
-  if (!teleop_->is_status_fresh) {
-    return WbcTeleopLoss::TeleopSourceStale;
-  }
-  if (teleop_->mode == TeleopSourceMode::Off || !teleop_->is_calibrated) {
-    return WbcTeleopLoss::TeleopSourceStopped;
-  }
-  if (teleop_->calibration_id != entry_calibration_id_) {
-    return WbcTeleopLoss::TeleopSourceRecalibrated;
-  }
-  if (teleop_->pose_switch && teleop_->mode == TeleopSourceMode::Idle) {
-    return WbcTeleopLoss::OperatorIdle;
-  }
-  return WbcTeleopLoss::None;
+  // A latent state has no operator device.
+  return teleop_ == nullptr ? nullptr : teleop_session_loss(*teleop_, entry_calibration_id_);
 }
 
 WbcTeleopRuntime::ReferenceMode WbcTeleopRuntime::select_latent_mode()
@@ -336,10 +307,18 @@ void WbcTeleopRuntime::run_policy(ReferenceMode mode)
 bool WbcTeleopRuntime::shape_target(ReferenceMode mode)
 {
   if (last_mode_ != ReferenceMode::None && mode != last_mode_) {
-    crossfade_start_ = last_target_;
-    crossfade_steps_ = 0;
-    crossfade_total_ = static_cast<size_t>(
+    const auto steps = static_cast<size_t>(
       std::round(behavior_.mode_transition_seconds / behavior_.policy_dt));
+    const bool offset = behavior_.mode_transition.empty() ?
+      model_->mode_transition() == wbc_teleop::ModeTransition::InitialOffset :
+      behavior_.mode_transition == "initial_offset";
+    if (offset) {
+      mode_offset_.start(last_target_.data(), steps);
+    } else {
+      crossfade_start_ = last_target_;
+      crossfade_steps_ = 0;
+      crossfade_total_ = steps;
+    }
     pending_mode_log_.store(static_cast<int>(mode), std::memory_order_release);
   }
   last_mode_ = mode;
@@ -351,31 +330,13 @@ bool WbcTeleopRuntime::shape_target(ReferenceMode mode)
   wbc_teleop::JointArray target = policy_target_;
   // MorphMimic guard startup (initial_offset): the live target plus the difference
   // between the measured entry posture and the first target, decaying to zero.
-  if (startup_steps_ < startup_total_) {
-    const float alpha = static_cast<float>(++startup_steps_) /
-      static_cast<float>(startup_total_);
-    for (size_t i = 0; i < target.size(); ++i) {
-      if (startup_steps_ == 1) {
-        startup_offset_[i] = entry_posture_[i] - target[i];
-      }
-      target[i] += (1.0f - alpha) * startup_offset_[i];
-    }
-  }
+  startup_offset_.apply(target.data());
+  mode_offset_.apply(target.data());
   if (crossfade_steps_ < crossfade_total_) {
     const float alpha = static_cast<float>(++crossfade_steps_) /
       static_cast<float>(crossfade_total_);
-    const bool offset = behavior_.mode_transition.empty() ?
-      model_->mode_transition() == wbc_teleop::ModeTransition::InitialOffset :
-      behavior_.mode_transition == "initial_offset";
     for (size_t i = 0; i < target.size(); ++i) {
-      if (offset) {
-        if (crossfade_steps_ == 1) {
-          crossfade_offset_[i] = crossfade_start_[i] - target[i];
-        }
-        target[i] += (1.0f - alpha) * crossfade_offset_[i];
-      } else {
-        target[i] = crossfade_start_[i] + alpha * (target[i] - crossfade_start_[i]);
-      }
+      target[i] = crossfade_start_[i] + alpha * (target[i] - crossfade_start_[i]);
     }
   }
   for (size_t i = 0; i < target.size(); ++i) {
@@ -405,38 +366,9 @@ bool WbcTeleopRuntime::shape_target(ReferenceMode mode)
 
 void WbcTeleopRuntime::record_latent(ReferenceMode mode)
 {
-  if (!latent_publisher_) {
-    return;
-  }
-  if (!model_->latent_valid()) {
-    return;  // e.g. MorphMimic's IDLE runs the packed graph: no exposed token
-  }
-  const float * token = model_->latent();
-  const size_t k = latent_written_.load(std::memory_order_relaxed);
-  auto & row = latent_rows_[k % kLatentRing];
-  row.stamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-    std::chrono::system_clock::now().time_since_epoch()).count();
-  row.mode = mode;
-  std::copy(token, token + model_->latent_size(), row.token.begin());
-  latent_written_.store(k + 1, std::memory_order_release);
-}
-
-void WbcTeleopRuntime::publish_latents()
-{
-  if (!latent_publisher_) {
-    return;
-  }
-  const size_t written = latent_written_.load(std::memory_order_acquire);
-  if (written - latent_published_ > kLatentRing) {
-    latent_published_ = written - kLatentRing;  // the flush stalled: the oldest are gone
-  }
-  for (; latent_published_ < written; ++latent_published_) {
-    const auto & row = latent_rows_[latent_published_ % kLatentRing];
-    latent_msg_.header.stamp = rclcpp::Time(row.stamp_ns, RCL_SYSTEM_TIME);
-    latent_msg_.sequence = static_cast<uint32_t>(latent_published_ + 1);
-    latent_msg_.mode = wbc_teleop::reference_mode_name(row.mode);
-    std::copy_n(row.token.begin(), latent_msg_.token.size(), latent_msg_.token.begin());
-    latent_publisher_->publish(latent_msg_);
+  // MorphMimic's IDLE runs the packed graph: no exposed token then.
+  if (latent_publisher_ && model_->latent_valid()) {
+    latent_publisher_->record(model_->latent(), wbc_teleop::reference_mode_name(mode));
   }
 }
 
@@ -452,7 +384,7 @@ PolicyUpdateResult WbcTeleopRuntime::reject(const char * reason, size_t joint, f
   return PolicyUpdateResult::TargetUnavailable;
 }
 
-PolicyUpdateResult WbcTeleopRuntime::request_loss_state(WbcTeleopLoss loss)
+PolicyUpdateResult WbcTeleopRuntime::request_loss_state(const char * loss)
 {
   requests_->state_name = behavior_.on_loss;
   has_requested_loss_state_ = true;
@@ -476,7 +408,9 @@ void WbcTeleopRuntime::flush_diagnostics()
       }
     }
   }
-  publish_latents();
+  if (latent_publisher_) {
+    latent_publisher_->publish();
+  }
   const auto & log = node_->get_logger();
   if (const int mode = pending_mode_log_.exchange(0, std::memory_order_acq_rel)) {
     RCLCPP_INFO(log, "[WbcTeleopRuntime] %s reference mode -> %s (%.1fs crossfade)",
@@ -514,10 +448,9 @@ void WbcTeleopRuntime::flush_diagnostics()
       behavior_.name.c_str(), toggle == 1 ? "back in POSE" : "in IDLE",
       toggle == 1 ? "POSE after the hold" : "stays on the stand after the hold");
   }
-  const auto loss = pending_loss_log_.exchange(WbcTeleopLoss::None, std::memory_order_acq_rel);
-  if (loss != WbcTeleopLoss::None) {
+  if (const char * loss = pending_loss_log_.exchange(nullptr, std::memory_order_acq_rel)) {
     RCLCPP_WARN(log, "[WbcTeleopRuntime] %s ended: reason=%s -> %s (max policy step %.2f ms)",
-      behavior_.name.c_str(), wbc_teleop_loss_name(loss), behavior_.on_loss.c_str(),
+      behavior_.name.c_str(), loss, behavior_.on_loss.c_str(),
       static_cast<double>(max_inference_ms_.load(std::memory_order_relaxed)));
   }
   // While active, report the synchronous policy step once in a while.

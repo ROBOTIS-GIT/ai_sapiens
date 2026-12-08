@@ -55,6 +55,27 @@ struct TeleopSourceInput
   bool pose_switch{false};
 };
 
+// Why an operator session ended (a literal), or nullptr while it is fine: the
+// status went stale, the operator stopped (OFF) or recalibrated since the entry,
+// or left POSE under pose_switch.
+inline const char * teleop_session_loss(
+  const TeleopSourceInput & source, uint32_t entry_calibration_id)
+{
+  if (!source.is_status_fresh) {
+    return "teleop_source_stale";
+  }
+  if (source.mode == TeleopSourceMode::Off || !source.is_calibrated) {
+    return "teleop_source_stopped";
+  }
+  if (source.calibration_id != entry_calibration_id) {
+    return "teleop_source_recalibrated";
+  }
+  if (source.pose_switch && source.mode == TeleopSourceMode::Idle) {
+    return "operator_idle";
+  }
+  return nullptr;
+}
+
 // One slot per configured teleop source, keyed by name. Created before the RT
 // loop starts and never modified afterwards.
 using TeleopSourceInputs = std::unordered_map<std::string, TeleopSourceInput>;
