@@ -15,10 +15,6 @@
 #
 # Author: Kiwoong Park
 
-from ai_sapiens_bringup.ankle_torque_guard import (
-    declare_ankle_torque_guard,
-    safety_controller_parameters,
-)
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler
 from launch.conditions import IfCondition
@@ -34,8 +30,11 @@ def generate_launch_description():
         DeclareLaunchArgument('start_rviz', default_value='false',
                               description='Whether to execute rviz2'),
         DeclareLaunchArgument('model', default_value='k1_rev3',
+                              choices=['k1_rev1', 'k1_rev2', 'k1_rev3'],
                               description='Model name.'),
-        declare_ankle_torque_guard(),
+        DeclareLaunchArgument('ankle_torque_guard', default_value='true',
+                              choices=['true', 'false'],
+                              description='Apply angle-dependent ankle pitch torque limits.'),
         DeclareLaunchArgument('mujoco_viewer', default_value='true',
                               description='Show the MuJoCo viewer window.'),
         DeclareLaunchArgument('mujoco_gantry', default_value='true',
@@ -91,12 +90,15 @@ def launch_setup(context):
         'robot_description': ParameterValue(robot_description_content, value_type=str)
     }
 
-    manager_parameters = [robot_description, controller_manager_config]
-    impedance_controllers = ['joint_group_impedance_controller']
-    safety_parameters = safety_controller_parameters(model.perform(context), guarded)
-    if safety_parameters:
-        manager_parameters.extend(safety_parameters)
-        impedance_controllers.extend(['safety_controller', '--activate-as-group'])
+    safety_profile = PathJoinSubstitution([
+        FindPackageShare('ai_sapiens_safety_controller'), 'config',
+        f'{model.perform(context)}.yaml',
+    ])
+    manager_parameters = [robot_description, controller_manager_config, safety_profile]
+    if not guarded:
+        manager_parameters.append({
+            'safety_controller.node_options_args': ['--ros-args', '-p', 'ankle_torque_guard:=false'],
+        })
 
     control_node = Node(
         package='controller_manager',
@@ -141,7 +143,7 @@ def launch_setup(context):
     joint_group_impedance_controller_spawner = Node(
         package='controller_manager',
         executable='spawner',
-        arguments=impedance_controllers,
+        arguments=['joint_group_impedance_controller', 'safety_controller', '--activate-as-group'],
         output='screen'
     )
 

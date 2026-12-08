@@ -22,7 +22,7 @@ import pytest
 import yaml
 
 
-@pytest.mark.parametrize('model', ['k1_rev2', 'k1_rev3'])
+@pytest.mark.parametrize('model', ['k1_rev1', 'k1_rev2', 'k1_rev3'])
 def test_goal_torque_counts_match_lower_body_current_limits(model):
     config = Path(__file__).resolve().parents[1] / 'config' / f'{model}.yaml'
     profile = yaml.safe_load(config.read_text())['/**']['safety_controller']['ros__parameters']

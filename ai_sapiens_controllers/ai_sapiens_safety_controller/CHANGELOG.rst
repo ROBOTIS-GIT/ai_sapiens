@@ -6,5 +6,5 @@ Changelog for package ai_sapiens_safety_controller
 ------------------
 * Added the K1 safety controller. It limits ankle pitch torque by the measured
   ankle angle and caps the other lower-body motors at configured torque limits
-  on K1 rev2 and rev3.
+  on all K1 revisions.
 * Contributors: Woojin Wie

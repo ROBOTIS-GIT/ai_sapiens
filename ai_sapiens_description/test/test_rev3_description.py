@@ -113,7 +113,7 @@ def test_ankle_pitch_motor_configuration(model, offsets):
 @pytest.mark.parametrize('model', ['k1_rev1', 'k1_rev2', 'k1_rev3'])
 @pytest.mark.parametrize('sim_mujoco', ['true', 'false'])
 def test_lower_body_goal_torque_interfaces(model, sim_mujoco):
-    """Expose Goal Torque once per lower-body motor as a command on rev2 and rev3."""
+    """Expose Goal Torque once per lower-body motor as a command on each K1 revision."""
     with patch.object(xacro.substitution_args, '_eval_find',
                       side_effect=lambda name: str(PACKAGE.parent / name)):
         xml = xacro.process_file(str(PACKAGE / 'urdf' / model / 'k1.urdf.xacro'),
@@ -121,7 +121,7 @@ def test_lower_body_goal_torque_interfaces(model, sim_mujoco):
     root = ET.fromstring(xml.toxml())
     motors = [gpio.get('name') for gpio in root.findall('ros2_control/gpio')
               for _ in gpio.findall("command_interface[@name='Goal Torque']")]
-    lower_body = [*range(21, 27), *range(31, 37), 41] if model != 'k1_rev1' else []
+    lower_body = [*range(21, 27), *range(31, 37), 41]
     assert sorted(motors) == [f'dxl{i}' for i in lower_body]
     assert root.find(".//state_interface[@name='Goal Torque']") is None
 

@@ -14,8 +14,6 @@
       first_bin_deg: -47.0
       bin_width_deg: 1.0
       max_torque_nm: 96.33
-      # Crank/link first local yield at 340 MPa; both legs, torque signs and pin supports.
-      # Lower bracket yield is excluded from this profile.
       # One value per 1 degree bin from -47 to +47, positive toward toe-down.
       # Angles beyond this interval use the nearest endpoint torque limit.
       yield_limits_nm: [
