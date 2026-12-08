@@ -24,6 +24,7 @@
 
 namespace ai_sapiens_sim2real
 {
+struct InferenceOptions;
 struct WbcTeleopBehavior;
 }
 
@@ -126,7 +127,8 @@ public:
 size_t reference_values_for_model(const std::string & model);
 
 // Loads the behavior's model (contract checks, ONNX sessions, warm-up).
-std::unique_ptr<WbcTeleopModel> make_wbc_teleop_model(const WbcTeleopBehavior & behavior);
+std::unique_ptr<WbcTeleopModel> make_wbc_teleop_model(
+  const WbcTeleopBehavior & behavior, const InferenceOptions & inference);
 
 }  // namespace ai_sapiens_sim2real::wbc_teleop
 

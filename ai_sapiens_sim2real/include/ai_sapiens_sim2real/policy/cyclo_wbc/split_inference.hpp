@@ -43,7 +43,7 @@ public:
 
   CycloSplitInference(
     const std::filesystem::path & encoder, const std::filesystem::path & decoder,
-    const std::filesystem::path & packed);
+    const std::filesystem::path & packed, const InferenceOptions & options);
 
   std::vector<float> run(std::unordered_map<std::string, std::vector<float>> & obs);
   const std::array<float, kLatent> & latent() const {return latent_;}

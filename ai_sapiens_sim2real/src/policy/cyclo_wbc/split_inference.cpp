@@ -27,8 +27,8 @@ namespace ai_sapiens_sim2real
 
 CycloSplitInference::CycloSplitInference(
   const std::filesystem::path & encoder, const std::filesystem::path & decoder,
-  const std::filesystem::path & packed)
-: encoder_(encoder.string()), decoder_(decoder.string())
+  const std::filesystem::path & packed, const InferenceOptions & options)
+: encoder_(encoder.string(), options), decoder_(decoder.string(), options)
 {
   const auto & enc_names = encoder_.get_input_names();
   if (enc_names.size() != 1U || encoder_.get_output_size() != static_cast<int64_t>(kLatent)) {
@@ -54,7 +54,7 @@ CycloSplitInference::CycloSplitInference(
 
   // Same actions as the packed export, on random observations (the decoder's
   // normalization included), before any RT step uses the split.
-  OnnxInference reference(packed.string());
+  OnnxInference reference(packed.string(), options);
   std::mt19937 rng(7);
   std::normal_distribution<float> noise(0.0f, 0.3f);
   std::unordered_map<std::string, std::vector<float>> obs{

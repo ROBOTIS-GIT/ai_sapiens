@@ -47,7 +47,7 @@ std::string single_input(const OnnxInference & model, int64_t size, const std::s
 class SonicModel : public WbcTeleopModel
 {
 public:
-  explicit SonicModel(const WbcTeleopBehavior & behavior)
+  SonicModel(const WbcTeleopBehavior & behavior, const InferenceOptions & inference)
   : contract_(load_sonic_contract(behavior.model_dir)), history_(contract_)
   {
     joints_.joint_names = contract_.joint_names;
@@ -59,8 +59,8 @@ public:
     description_ = "sonic step " + std::to_string(contract_.checkpoint_step) + " (" +
       behavior.model_dir.string() + ")";
 
-    encoder_ = std::make_unique<OnnxInference>(contract_.encoder_path.string());
-    decoder_ = std::make_unique<OnnxInference>(contract_.decoder_path.string());
+    encoder_ = std::make_unique<OnnxInference>(contract_.encoder_path.string(), inference);
+    decoder_ = std::make_unique<OnnxInference>(contract_.decoder_path.string(), inference);
     encoder_input_name_ = single_input(*encoder_, kSonicEncoderInput,
         contract_.encoder_path.string());
     decoder_input_name_ = single_input(*decoder_, kSonicDecoderInput,
@@ -154,18 +154,18 @@ private:
 class MorphModel : public WbcTeleopModel
 {
 public:
-  explicit MorphModel(const WbcTeleopBehavior & behavior)
+  MorphModel(const WbcTeleopBehavior & behavior, const InferenceOptions & inference)
   : contract_(load_morph_contract(behavior.model_dir)), core_(contract_)
   {
     description_ = "morph epoch " + std::to_string(contract_.epoch) + " (" +
       behavior.model_dir.string() + ")";
-    session_ = std::make_unique<OnnxInference>(contract_.model_path.string());
+    session_ = std::make_unique<OnnxInference>(contract_.model_path.string(), inference);
     input_name_ = single_input(*session_, kMorphPackedInput, contract_.model_path.string());
     if (session_->get_output_size() != static_cast<int64_t>(kMorphActions)) {
       throw std::runtime_error(contract_.model_path.string() + ": expected 29 actions");
     }
     obs_[input_name_].resize(kMorphPackedInput);
-    load_split(behavior.model_dir);
+    load_split(behavior.model_dir, inference);
     // Warm-up on the nominal stand, off the RT thread.
     RobotState stand;
     for (size_t i = 0; i < kTeleopJoints; ++i) {
@@ -230,14 +230,14 @@ private:
   // release. POSE runs it (about 40 % less than the packed graph, which also runs the
   // Motion branch) and exposes the token; IDLE keeps the packed graph. Checked against
   // the packed graph at load.
-  void load_split(const std::filesystem::path & dir)
+  void load_split(const std::filesystem::path & dir, const InferenceOptions & inference)
   {
     const auto enc = dir / "human_encoder.onnx", dec = dir / "k1_decoder.onnx";
     if (!std::filesystem::exists(enc) || !std::filesystem::exists(dec)) {
       return;
     }
-    encoder_ = std::make_unique<OnnxInference>(enc.string());
-    decoder_ = std::make_unique<OnnxInference>(dec.string());
+    encoder_ = std::make_unique<OnnxInference>(enc.string(), inference);
+    decoder_ = std::make_unique<OnnxInference>(dec.string(), inference);
     enc_input_ = single_input(*encoder_, kMorphPackedInput, enc.string());
     const auto names = decoder_->get_input_names();
     const auto sizes = decoder_->get_input_sizes();
@@ -336,13 +336,14 @@ size_t reference_values_for_model(const std::string & model)
   throw std::runtime_error("unsupported wbc_teleop model '" + model + "' (sonic, morph)");
 }
 
-std::unique_ptr<WbcTeleopModel> make_wbc_teleop_model(const WbcTeleopBehavior & behavior)
+std::unique_ptr<WbcTeleopModel> make_wbc_teleop_model(
+  const WbcTeleopBehavior & behavior, const InferenceOptions & inference)
 {
   if (behavior.model == "sonic") {
-    return std::make_unique<SonicModel>(behavior);
+    return std::make_unique<SonicModel>(behavior, inference);
   }
   if (behavior.model == "morph") {
-    return std::make_unique<MorphModel>(behavior);
+    return std::make_unique<MorphModel>(behavior, inference);
   }
   throw std::runtime_error("state_behaviors." + behavior.name + ": unsupported model '" +
           behavior.model + "'");

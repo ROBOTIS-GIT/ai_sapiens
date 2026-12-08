@@ -14,6 +14,9 @@
 
 #include "ai_sapiens_sim2real/policy/wbc_teleop/wbc_teleop_runtime.hpp"
 
+#include "ai_sapiens_sim2real/policy/onnx_inference.hpp"
+#include "ai_sapiens_sim2real/policy/policy_runtime.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -29,7 +32,7 @@ WbcTeleopRuntime::WbcTeleopRuntime(
   rclcpp::Node::SharedPtr node, WbcTeleopBehavior behavior, SharedControlData * shared_data)
 : node_(std::move(node)),
   behavior_(std::move(behavior)),
-  model_(wbc_teleop::make_wbc_teleop_model(behavior_)),
+  model_(wbc_teleop::make_wbc_teleop_model(behavior_, inference_options(*node_))),
   sensors_(&shared_data->sensors),
   teleop_(behavior_.teleop_source.empty() ?
     nullptr : &shared_data->teleop_sources.at(behavior_.teleop_source)),
