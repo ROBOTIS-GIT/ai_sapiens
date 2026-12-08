@@ -115,6 +115,9 @@ public:
   // Age of the POSE reference about to be stepped (seconds since it arrived), for
   // models that age their window (Cyclo-BFM); called before each step.
   virtual void set_reference_age(double /*seconds*/) {}
+  // Realtime-safe hint that step() follows within one control period, so a GPU
+  // backend can wake the device ahead of it.
+  virtual void prepare() {}
   // One policy step. reference: the newest POSE window in POSE, the token
   // (kLatentValues) in LATENT, unread in IDLE.
   // ramp: action gain in [0, 1]. Throws std::exception on invalid input.

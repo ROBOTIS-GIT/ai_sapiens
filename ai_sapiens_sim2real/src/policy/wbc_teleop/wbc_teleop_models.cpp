@@ -79,6 +79,12 @@ public:
 
   const JointContract & joints() const override {return joints_;}
   size_t reference_values() const override {return reference_values_for_model("sonic");}
+  // The wake-up is shared, but a session that fell back to CPU does not ask for it.
+  void prepare() override
+  {
+    encoder_->prepare();
+    decoder_->prepare();
+  }
   std::string description() const override {return description_;}
   const float * latent() const override {return token_.data();}
   std::string checkpoint() const override {return contract_.checkpoint_id;}
@@ -180,6 +186,13 @@ public:
 
   const JointContract & joints() const override {return contract_.joints;}
   size_t reference_values() const override {return reference_values_for_model("morph");}
+  void prepare() override
+  {
+    session_->prepare();
+    if (encoder_) {
+      encoder_->prepare();
+    }
+  }
   std::string description() const override {return description_;}
   // The guard keeps the live policy in the loop through a mode blend.
   ModeTransition mode_transition() const override {return ModeTransition::InitialOffset;}
