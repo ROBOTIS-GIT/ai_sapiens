@@ -2,7 +2,7 @@
 """
 Regenerate the wbc_teleop test fixtures from the GR00T K1 native core.
 
-  generate_fixtures.py <ai_sapiens_groot_wbc gear_sonic checkout> <SONIC model dir>
+  generate_fixtures.py <ai_sapiens_groot_wbc GEAR-SONIC checkout> <SONIC model dir>
 
 Writes, next to this script:
   sonic_core_parity.json  inputs and the native core's outputs (history, encoders,

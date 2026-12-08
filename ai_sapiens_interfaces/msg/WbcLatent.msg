@@ -1,4 +1,4 @@
-# Motion token of a GR00T SONIC whole-body controller,
+# Motion token of a GEAR-SONIC whole-body controller,
 # published by sim2real every policy step (50 Hz) while a wbc_teleop state with
 # a SONIC model runs. It is the token the decoder ran on in that step: the
 # encoder's output (IDLE, POSE) or the external command (LATENT).

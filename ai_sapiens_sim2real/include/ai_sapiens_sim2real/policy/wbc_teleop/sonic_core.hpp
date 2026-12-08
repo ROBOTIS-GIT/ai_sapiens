@@ -27,7 +27,7 @@
 namespace ai_sapiens_sim2real::wbc_teleop
 {
 
-// Fixed shapes of the GR00T SONIC encoder/decoder family.
+// Fixed shapes of the GEAR-SONIC encoder/decoder family.
 constexpr size_t kSonicJoints = kTeleopJoints;
 constexpr size_t kSonicHistoryFrames = 10;
 // One history frame: gyro 3, joint pos 23, joint vel 23, action 23, gravity 3.
