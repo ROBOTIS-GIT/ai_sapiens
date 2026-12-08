@@ -2,6 +2,15 @@
 Changelog for package mujoco_hardware_interface
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.7.0 (2026-12-07)
+------------------
+* Applied Goal Torque commands as joint torque limits in simulation.
+* Contributors: Woojin Wie
+
+0.6.0 (2026-12-07)
+------------------
+* None
+
 0.5.0 (2026-11-23)
 ------------------
 * None

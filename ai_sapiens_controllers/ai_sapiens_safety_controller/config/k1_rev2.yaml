@@ -1,0 +1,29 @@
+/**:
+  controller_manager:
+    ros__parameters:
+      safety_controller:
+        type: ai_sapiens_safety_controller/SafetyController
+
+  safety_controller:
+    ros__parameters:
+      joints: [left_ankle_pitch_joint, right_ankle_pitch_joint]
+      motor_gpios: [dxl25, dxl35]
+      fixed_motor_gpios: [dxl21, dxl22, dxl23, dxl24, dxl26, dxl31, dxl32, dxl33, dxl34, dxl36, dxl41]
+      fixed_limits_nm: [96.33, 96.33, 96.33, 96.33, 44.27, 96.33, 96.33, 96.33, 96.33, 44.27, 96.33]
+      safety_factor: 1.0
+      first_bin_deg: -47.0
+      bin_width_deg: 1.0
+      max_torque_nm: 96.33
+      # One value per 1 degree bin from -47 to +47, positive toward toe-down.
+      # Angles beyond this interval use the nearest endpoint torque limit.
+      yield_limits_nm: [
+        59.6, 60.4, 61.2, 62.0, 62.8, 63.7, 64.5, 65.4, 66.2, 67.1,
+        68.0, 68.9, 69.8, 70.8, 71.7, 72.7, 73.7, 74.7, 75.8, 76.8,
+        77.9, 79.0, 80.2, 81.3, 82.5, 83.8, 85.0, 84.9, 84.6, 84.3,
+        84.0, 83.3, 82.3, 81.3, 80.3, 79.4, 78.5, 77.6, 76.8, 76.0,
+        75.2, 74.4, 73.7, 72.9, 72.2, 71.4, 70.2, 68.8, 67.5, 66.2,
+        64.9, 63.7, 62.4, 61.2, 60.0, 58.8, 57.6, 56.4, 55.3, 54.1,
+        53.0, 51.8, 50.7, 49.5, 48.0, 46.6, 45.2, 43.8, 42.5, 41.1,
+        39.8, 38.5, 37.3, 36.0, 34.8, 33.6, 32.4, 31.2, 30.0, 28.8,
+        27.7, 26.5, 25.4, 24.3, 23.2, 22.0, 20.9, 19.8, 18.8, 17.7,
+        16.6, 15.5, 14.4, 13.3]

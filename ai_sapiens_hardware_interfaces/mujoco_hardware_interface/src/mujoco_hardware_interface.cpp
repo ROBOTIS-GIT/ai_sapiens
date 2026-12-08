@@ -16,6 +16,7 @@
 
 #include "mujoco_hardware_interface/mujoco_hardware_interface.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <exception>
 #include <memory>
@@ -111,6 +112,26 @@ hardware_interface::CallbackReturn MujocoSystem::on_init(
     kd_cmd_.push_back(name + "/derivative");
   }
 
+  torque_limits_.clear();
+  for (const auto & gpio : info_.gpios) {
+    if (std::none_of(gpio.command_interfaces.begin(), gpio.command_interfaces.end(),
+      [](const auto & interface) {return interface.name == "Goal Torque";}))
+    {
+      continue;
+    }
+    const auto joint = std::find(joint_names_.begin(), joint_names_.end(),
+      get_param(gpio.parameters, "joint", ""));
+    const auto index = static_cast<std::size_t>(joint - joint_names_.begin());
+    if (joint == joint_names_.end() ||
+      std::any_of(torque_limits_.begin(), torque_limits_.end(),
+      [index](const auto & limit) {return limit.joint == index;}))
+    {
+      RCLCPP_ERROR(get_logger(), "Invalid torque limit GPIO '%s'", gpio.name.c_str());
+      return hardware_interface::CallbackReturn::ERROR;
+    }
+    torque_limits_.push_back({index, gpio.name + "/Goal Torque"});
+  }
+
   sim_ = std::make_shared<MujocoSimulation>();
   try {
     sim_->load(scene_file, joint_names_);
@@ -177,6 +198,12 @@ hardware_interface::return_type MujocoSystem::write(
     cmd.kp = finite_or_zero(get_command(kp_cmd_[i]));
     cmd.kd = finite_or_zero(get_command(kd_cmd_[i]));
     sim_->set_command(i, cmd);
+  }
+  for (const auto & limit : torque_limits_) {
+    const double command = get_command(limit.goal);
+    if (std::isfinite(command) && command >= 0.0) {
+      sim_->set_torque_limit(limit.joint, command);
+    }
   }
   return hardware_interface::return_type::OK;
 }
