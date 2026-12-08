@@ -85,7 +85,9 @@ def launch_setup(context):
     manager_parameters = [robot_description, controller_manager_config, safety_profile]
     if not guarded:
         manager_parameters.append({
-            'safety_controller.node_options_args': ['--ros-args', '-p', 'ankle_torque_guard:=false'],
+            'safety_controller.node_options_args': [
+                '--ros-args', '-p', 'ankle_torque_guard:=false',
+            ],
         })
 
     control_node = Node(
