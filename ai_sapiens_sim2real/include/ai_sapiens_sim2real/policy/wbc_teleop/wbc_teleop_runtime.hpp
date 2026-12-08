@@ -52,6 +52,7 @@ namespace ai_sapiens_sim2real
  *   - Targets are slew-limited per joint, clamped to the model's joint range,
  *     and checked against the actuator effort limit; violations hold the
  *     previous target and use the policy action-fault budget.
+ * A policy step that throws (invalid input, non-finite action) requests on_loss.
  * Orientation is left to the mimic-state failsafe of the mode controller. The
  * operator session (teleop_source) ends the state: stale status, OFF, or a
  * new calibration request on_loss.
