@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion Mamba → K1</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#1c2330; --dim:#667085; --line:#dfe3ea; --accent:#2457d6;
+          --ok:#1f8a4c; --warn:#b7791f; --bad:#c0392b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151b; --card:#1b2029; --ink:#e7eaf0; --dim:#98a2b3; --line:#2c3442; --accent:#7aa2ff;
+            --ok:#4cc38a; --warn:#e0b050; --bad:#ff7a6b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  h1 { font-size:17px; margin:0; }
+  h2 { font-size:13px; margin:0 0 10px; color:var(--dim); font-weight:600; letter-spacing:.02em; }
+  main { display:grid; grid-template-columns:minmax(300px, 420px) 1fr; gap:16px; padding:16px 20px; }
+  @media (max-width: 860px) { main { grid-template-columns:1fr; } }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; min-width:0; }
+  .stack { display:grid; gap:16px; align-content:start; }
+  input, select, button { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:7px; padding:7px 9px; }
+  input { width:100%; }
+  button { background:var(--accent); color:#fff; border-color:transparent; font-weight:600; cursor:pointer; padding:8px 16px; }
+  button:disabled { opacity:.5; cursor:default; }
+  button:focus-visible, input:focus-visible, select:focus-visible, li:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  ul { list-style:none; margin:10px 0 0; padding:0; max-height:46vh; overflow:auto; border:1px solid var(--line); border-radius:7px; }
+  li { padding:7px 9px; border-bottom:1px solid var(--line); cursor:pointer; }
+  li:last-child { border-bottom:0; }
+  li[aria-selected="true"] { background:color-mix(in srgb, var(--accent) 16%, transparent); }
+  li b { font-weight:600; margin-right:6px; }
+  li span, .dim { color:var(--dim); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  ol { margin:8px 0 0; padding-left:20px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; }
+  .card { border:1px solid var(--line); border-radius:8px; padding:10px; }
+  .card .k { color:var(--dim); font-size:12px; }
+  .card .v { font-size:16px; font-weight:600; margin-top:2px; overflow-wrap:anywhere; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  th, td { text-align:left; padding:5px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:600; font-size:12px; }
+  td.n { text-align:right; white-space:nowrap; } th.n { text-align:right; }
+  .bar { height:8px; background:var(--line); border-radius:4px; overflow:hidden; margin:8px 0; }
+  .bar i { display:block; height:100%; background:var(--accent); width:0; }
+  #msg { min-height:1.4em; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Motion Mamba → K1</h1>
+  <span class="dim" id="conn">서버 연결 중…</span>
+</header>
+<main>
+  <div class="stack">
+    <section>
+      <h2>명령 선택</h2>
+      <label class="dim" for="search">검색 (케이스 ID 또는 문장)</label>
+      <input id="search" type="search" placeholder="예: squat, walk backward, hiphi_102" autocomplete="off">
+      <ul id="cases" role="listbox" aria-label="케이스"></ul>
+      <div class="row">
+        <label for="task">길이</label>
+        <select id="task"></select>
+        <button id="send" disabled>생성 시작</button>
+      </div>
+      <div id="msg" class="row" role="status"></div>
+      <p class="dim" style="margin:8px 0 0">캐시된 벤치마크 프롬프트만 선택할 수 있습니다. 자유 텍스트는 텍스트 인코더가 없어 지원하지 않습니다.</p>
+    </section>
+    <section>
+      <h2>선택한 명령의 문장 순서</h2>
+      <ol id="texts"><li class="dim" style="list-style:none;cursor:default;border:0;padding:0">케이스를 고르면 표시됩니다.</li></ol>
+    </section>
+  </div>
+  <div class="stack">
+    <section>
+      <h2>상태</h2>
+      <div class="cards">
+        <div class="card"><div class="k">생성기</div><div class="v" id="s-gen">–</div></div>
+        <div class="card"><div class="k">zenoh 라우터</div><div class="v" id="s-router">–</div></div>
+        <div class="card"><div class="k">로봇 상태 (sim2real)</div><div class="v" id="s-robot">–</div></div>
+        <div class="card"><div class="k">대기 중인 명령</div><div class="v" id="s-queue">–</div></div>
+      </div>
+    </section>
+    <section>
+      <h2>현재 모션</h2>
+      <div id="m-title" class="dim">아직 생성한 모션이 없습니다.</div>
+      <div class="bar"><i id="m-bar"></i></div>
+      <div id="m-sum" class="dim"></div>
+      <table aria-label="윈도우별 생성 시간">
+        <thead><tr><th>#</th><th>모션 구간</th><th class="n">생성 시간</th><th class="n">실시간 대비</th><th>문장</th></tr></thead>
+        <tbody id="m-rows"></tbody>
+      </table>
+    </section>
+    <section>
+      <h2>최근 모션</h2>
+      <table aria-label="최근 모션">
+        <thead><tr><th>ID</th><th>요청</th><th class="n">윈도우</th><th class="n">총 생성 시간</th><th>결과</th></tr></thead>
+        <tbody id="h-rows"></tbody>
+      </table>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+let data = null, picked = null, busy = false;
+const STATUS = {"idle": ["대기", "ok"], "generating": ["생성 중", "warn"], "loading the model": ["모델 로딩 중", "warn"],
+                "connecting to the router": ["라우터 연결 중", "warn"]};
+const WINDOW = 2.08;
+
+function drawCases() {
+  const q = $("search").value.trim().toLowerCase(), task = $("task").value, list = $("cases");
+  list.replaceChildren();
+  for (const c of data.cases) {
+    const texts = c.texts[task] || [];
+    if (q && !(c.id + " " + texts.join(" ")).toLowerCase().includes(q)) continue;
+    const li = el("li");
+    li.setAttribute("role", "option"); li.tabIndex = 0; li.setAttribute("aria-selected", c.id === picked);
+    li.append(el("b", c.id), el("span", [...new Set(texts)].join(" → ")));
+    const choose = () => { picked = c.id; drawCases(); drawTexts(); };
+    li.onclick = choose;
+    li.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); } };
+    list.append(li);
+  }
+  if (!list.children.length) list.append(el("li", "일치하는 케이스가 없습니다.", "dim"));
+  $("send").disabled = !picked || busy;
+}
+
+function drawTexts() {
+  const c = data.cases.find(c => c.id === picked), box = $("texts");
+  box.replaceChildren();
+  if (!c) return;
+  for (const t of c.texts[$("task").value]) box.append(el("li", t));
+}
+
+async function send() {
+  busy = true; $("send").disabled = true; $("msg").textContent = "요청 보내는 중…"; $("msg").className = "row dim";
+  try {
+    const r = await fetch("/api/prompt", {method: "POST", headers: {"Content-Type": "application/json"},
+                                           body: JSON.stringify({case: picked, task: $("task").value})});
+    const body = await r.json();
+    $("msg").textContent = r.ok ? `${picked} ${$("task").value} 요청을 보냈습니다.` : `거부됨: ${body.error}`;
+    $("msg").className = "row " + (r.ok ? "ok" : "bad");
+  } catch (e) {
+    $("msg").textContent = "서버에 연결할 수 없습니다."; $("msg").className = "row bad";
+  }
+  busy = false; $("send").disabled = !picked;
+}
+
+function drawState(s) {
+  const [label, cls] = STATUS[s.status] || [s.status, "warn"];
+  $("s-gen").textContent = label; $("s-gen").className = "v " + cls;
+  $("s-router").textContent = s.router || "–";
+  $("s-queue").textContent = s.queued + "개";
+  const robot = s.robot, age = robot ? s.now - robot.at : null;
+  if (robot && age < 1.0) { $("s-robot").textContent = `${robot.state} · ${robot.mode}`; $("s-robot").className = "v " + (robot.mode === "MOTION" ? "warn" : "ok"); }
+  else { $("s-robot").textContent = robot ? `신호 끊김 (${age.toFixed(0)}초 전 ${robot.mode})` : "신호 없음"; $("s-robot").className = "v dim"; }
+
+  const m = s.motion, rows = $("m-rows");
+  rows.replaceChildren();
+  if (m) {
+    const total = m.texts.length, got = m.windows.length;
+    $("m-title").textContent = `${m.id} · ${m.source === "web" ? "웹" : "ROS 토픽"} 요청`;
+    $("m-title").className = "";
+    $("m-bar").style.width = (100 * got / total) + "%";
+    const spent = m.windows.reduce((a, w) => a + w.seconds, 0);
+    $("m-sum").textContent = m.error ? `실패: ${m.error}` :
+      `${got}/${total} 윈도우${m.done ? " 완료" : " 생성 중"} · 모션 ${(got * WINDOW).toFixed(1)}초 분량을 ${spent.toFixed(1)}초에 생성` +
+      (got ? ` · 첫 윈도우 ${m.windows[0].seconds.toFixed(2)}초` : "");
+    $("m-sum").className = m.error ? "bad" : "dim";
+    m.windows.forEach((w, i) => {
+      const tr = el("tr"), factor = WINDOW / w.seconds;
+      tr.append(el("td", i + 1), el("td", `${w.start.toFixed(2)}–${w.end.toFixed(2)} s`), el("td", w.seconds.toFixed(2) + " s", "n"),
+                el("td", factor.toFixed(1) + "×", "n " + (factor >= 1.5 ? "ok" : factor >= 1 ? "warn" : "bad")), el("td", m.texts[i]));
+      rows.append(tr);
+    });
+  }
+  const hist = $("h-rows");
+  hist.replaceChildren();
+  for (const h of s.history) {
+    const tr = el("tr");
+    tr.append(el("td", h.id), el("td", h.source === "web" ? "웹" : "ROS"), el("td", h.windows, "n"), el("td", h.seconds.toFixed(1) + " s", "n"),
+              el("td", h.error ? "실패" : "완료", h.error ? "bad" : "ok"));
+    hist.append(tr);
+  }
+  if (!s.history.length) { const tr = el("tr"); const td = el("td", "기록 없음", "dim"); td.colSpan = 5; tr.append(td); hist.append(tr); }
+}
+
+async function poll() {
+  try {
+    const s = await (await fetch("/api/state")).json();
+    $("conn").textContent = `서버 연결됨 · 가동 ${Math.round((s.now - s.started) / 60)}분`; $("conn").className = "dim";
+    drawState(s);
+  } catch (e) { $("conn").textContent = "서버 연결 끊김"; $("conn").className = "bad"; }
+  setTimeout(poll, 500);
+}
+
+(async () => {
+  data = await (await fetch("/api/cases")).json();
+  for (const t of data.tasks) { const o = el("option", `${t.replace("frames_", "")} 프레임 (${(parseInt(t.split("_")[1]) / 25).toFixed(1)}초)`); o.value = t; $("task").append(o); }
+  $("task").value = data.tasks.includes("frames_208") ? "frames_208" : data.tasks[0];
+  $("task").onchange = () => { drawCases(); drawTexts(); };
+  $("search").oninput = drawCases;
+  $("send").onclick = send;
+  drawCases();
+  poll();
+})();
+</script>
+</body>
+</html>

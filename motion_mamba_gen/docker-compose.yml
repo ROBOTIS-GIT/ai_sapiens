@@ -1,0 +1,31 @@
+# docker compose up -d          (ROUTER_IP = host running the rmw_zenoh router, normally the robot)
+services:
+  motion_mamba_gen:
+    container_name: motion_mamba_gen
+    image: motion-mamba-gen:local
+    build: .
+    restart: unless-stopped
+    # Host network: the zenoh client reaches the router over whatever the host can route (LAN, tailscale).
+    # The container opens no listening port.
+    network_mode: host
+    environment:
+      - ROUTER_IP=${ROUTER_IP:-127.0.0.1}
+      - ROUTER_PORT=${ROUTER_PORT:-7447}
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
+      # Web UI. No login: bind it to a private address only (the tailscale one, not 0.0.0.0).
+      - UI_BIND=${UI_BIND:-127.0.0.1}
+      - UI_PORT=${UI_PORT:-8642}
+      # 1: open a zenoh router in the container (trying the UI without a robot).
+      - LOCAL_ROUTER=${LOCAL_ROUTER:-0}
+    volumes:
+      # MotionMamba2.pt + frontend + g1skel34 skeleton (motion/, viewer_assets/)
+      - ${MM2_ASSETS:?set MM2_ASSETS to the Motion Mamba assets folder}:/assets:ro
+      # ai_sapiens_description of the ai_sapiens checkout (K1 joint names and limits)
+      - ../ai_sapiens_description:/k1_description:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
