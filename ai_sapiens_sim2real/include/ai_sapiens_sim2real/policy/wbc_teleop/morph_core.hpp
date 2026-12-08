@@ -44,6 +44,12 @@ constexpr size_t kMorphUseHumanOffset = kMorphMotionOffset + kMorphGoalMotion;
 constexpr size_t kMorphPackedInput = kMorphUseHumanOffset + 1;  // 3821
 static_assert(kMorphWindow <= kMaxReferenceValues);
 
+// Frames a window captured `seconds` ago is late by: one 20 ms frame per 20 ms
+// of capture age (rounded), at most nine.
+size_t morph_late_frames(double seconds);
+// `window` moved `frames` towards its newest frame, which fills the end.
+void shift_morph_window(const float * window, size_t frames, float * shifted);
+
 /**
  * @brief A MorphMimic native release (deploy/native/prepare.py output).
  *

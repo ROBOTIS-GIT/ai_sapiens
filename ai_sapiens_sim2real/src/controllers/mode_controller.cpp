@@ -962,7 +962,13 @@ bool ModeController::is_mimic_state() const
 bool ModeController::is_orientation_unsafe() const
 {
   float limit_angle = 2.0f;
-  if (is_mimic_state()) {
+  const auto & behavior = behavior_for_state(mode_->active_state_name);
+  if (behavior.wbc_teleop || behavior.operator_gated) {
+    // An operator has no motion that lies down: recorded sessions (robot and
+    // simulation) peak at 0.87 rad in a deep bow and a fallen robot rests at
+    // 1.6-1.7 rad, below both limits here, with the policy still driving.
+    limit_angle = 1.2f;
+  } else if (is_mimic_state()) {
     const auto now = std::chrono::steady_clock::now();
     if (now - state_enter_time_ < std::chrono::milliseconds(500)) {
       return false;

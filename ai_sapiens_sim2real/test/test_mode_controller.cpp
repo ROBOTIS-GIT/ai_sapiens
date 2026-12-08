@@ -32,6 +32,7 @@ constexpr uint16_t kReadyPoseInputCode = 2U;
 constexpr uint16_t kVelocityInputCode = 3U;
 constexpr uint16_t kMimicInputCode = 4U;
 constexpr uint16_t kMimicSquatSelectorCode = 200U;
+constexpr uint16_t kTeleopSelectorCode = 205U;
 
 std::filesystem::path write_root_config(
   bool prefer_teleop = true, const std::string & initial = "Damping")
@@ -49,6 +50,10 @@ robot_joint_order: [joint]
 teleop_input:
   plugin: test_plugin
   config: test_plugin.yaml
+teleop_sources:
+  pico:
+    status_topic: /test/pico/status
+    pose_switch: true
 teleop_conditions:
   DampingRequested:
     input_code: 1
@@ -62,6 +67,7 @@ selectors:
   mimic_selector:
     table:
       200: MimicSquat
+      205: MimicTeleop
 authority:
 )";
   file << "  teleop_overrides_cmd_vel: " << std::boolalpha << prefer_teleop;
@@ -114,6 +120,9 @@ state_machine:
     MimicSquat:
       parent: Mimic
       run: mimic_run
+    MimicTeleop:
+      parent: Mimic
+      run: teleop_run
 state_behaviors:
   damping:
     kind: damping
@@ -131,6 +140,14 @@ state_behaviors:
   velocity_policy:
     kind: policy
     asset: test/velocity
+    policy_path: )"
+                    << path.string() << R"(
+    sim2real_yaml_path: )" << path.string() <<
+    R"(
+  teleop_run:
+    kind: policy
+    asset: test/teleop
+    teleop_source: pico
     policy_path: )"
                     << path.string() << R"(
     sim2real_yaml_path: )" << path.string() <<
@@ -216,6 +233,24 @@ public:
     }
     update_controller();
     return controller_->status_snapshot().active_state == "MimicSquat";
+  }
+
+  // Velocity with the RC on the teleop state and a calibrated operator in IDLE, as
+  // Sim2RealNode wires the device (pose_switch: the operator's A+X is the switch).
+  ai_sapiens_sim2real::TeleopSourceInput & select_teleop_in_velocity()
+  {
+    auto & pico = shared_data_.add_teleop_source_input("pico");
+    pico.pose_switch = true;
+    pico.is_status_fresh = pico.is_tracking = pico.is_calibrated = true;
+    pico.mode = ai_sapiens_sim2real::TeleopSourceMode::Idle;
+    shared_data_.behavior_teleop_sources["teleop_run"] = &pico;
+    release_startup_gate();
+    shared_data_.teleop.input_code = kVelocityInputCode;
+    update_controller();
+    shared_data_.teleop.input_code = kMimicInputCode;
+    shared_data_.teleop.selector_code = kTeleopSelectorCode;
+    update_controller();
+    return pico;
   }
 
   std::shared_ptr<rclcpp::Node> node_;
@@ -812,4 +847,65 @@ TEST(ModeController, LyingOrientationAllowsReadyPoseToVelocity)
     fixture.update_controller();
     EXPECT_EQ(fixture.controller_->status_snapshot().active_state, "Velocity");
   }
+}
+
+TEST(ModeController, OperatorPoseIsTheSwitchIntoTheSelectedTeleopState)
+{
+  using ai_sapiens_sim2real::TeleopSourceMode;
+  ModeControllerFixture fixture;
+  auto & pico = fixture.select_teleop_in_velocity();
+  const auto active = [&] {return fixture.controller_->status_snapshot().active_state;};
+  // The RC only selects: the robot stays in Velocity until the operator's POSE.
+  EXPECT_EQ(active(), "Velocity");
+  pico.mode = TeleopSourceMode::Pose;
+  fixture.update_controller();
+  ASSERT_EQ(active(), "MimicTeleop");
+
+  // The session ends in a link gap (the runtime's on_loss). The status coming
+  // back still in POSE is not a new POSE: the robot must not re-enter by itself.
+  pico.is_status_fresh = false;
+  fixture.shared_data_.requests.state_name = "Velocity";
+  fixture.update_controller();
+  ASSERT_EQ(active(), "Velocity");
+  fixture.update_controller();
+  pico.is_status_fresh = true;
+  fixture.update_controller();
+  fixture.update_controller();
+  EXPECT_EQ(active(), "Velocity");
+
+  // A+X twice (IDLE, POSE) asks again. Rejected while the robot moves ...
+  fixture.shared_data_.sensors.joint_vel.setConstant(1.0f);
+  pico.mode = TeleopSourceMode::Idle;
+  fixture.update_controller();
+  pico.mode = TeleopSourceMode::Pose;
+  fixture.update_controller();
+  EXPECT_EQ(active(), "Velocity");
+  // ... and the next A+X pair enters once it stands, without moving the RC switch.
+  fixture.shared_data_.sensors.joint_vel.setZero();
+  fixture.update_controller();
+  EXPECT_EQ(active(), "Velocity");
+  pico.mode = TeleopSourceMode::Idle;
+  fixture.update_controller();
+  pico.mode = TeleopSourceMode::Pose;
+  fixture.update_controller();
+  EXPECT_EQ(active(), "MimicTeleop");
+}
+
+TEST(ModeController, FallenRobotLeavesTeleoperationForDamping)
+{
+  ModeControllerFixture fixture;
+  auto & pico = fixture.select_teleop_in_velocity();
+  pico.mode = ai_sapiens_sim2real::TeleopSourceMode::Pose;
+  fixture.update_controller();
+  const auto tilt = [&](float angle) {
+      fixture.shared_data_.sensors.orientation = Eigen::Quaternionf(
+        Eigen::AngleAxisf(angle, Eigen::Vector3f::UnitY()));
+      fixture.shared_data_.sensors.compute_projected_gravity();
+      fixture.update_controller();
+      return fixture.controller_->status_snapshot().active_state;
+    };
+  // A deep bow (0.87 rad on the robot, 2026-12-03) keeps the operator in control.
+  EXPECT_EQ(tilt(1.0f), "MimicTeleop");
+  // Lying on the floor (1.6-1.7 rad in recorded falls) does not.
+  EXPECT_EQ(tilt(1.6f), "Damping");
 }

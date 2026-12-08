@@ -124,26 +124,26 @@ LoadedPolicyRuntimes::Entry PolicyRuntimeLoader::load_runtime(
 {
   if (config.observations()["cyclo_wbc_human"]) {
     if (behavior.mimic) {throw std::runtime_error("Cyclo WBC human encoder requires kind: policy");}
-    const auto & joints = data->joint_map.controller_joint_names;
-    auto observations = std::make_unique<CycloHumanObservation>(node_, config, joints, data);
-    auto * human = observations.get();
-    auto * policy = add_runtime(data, std::make_unique<PolicyRuntime>(
-          node_, behavior.name, behavior.policy_path.string(), config, joints, data,
-          nullptr, std::move(observations)));
     // The observation throws without its live input: only the operator session
     // (input check, exceptions -> on_loss) may drive it in the RT loop.
     if (behavior.teleop_source.empty()) {
       throw std::runtime_error("state_behaviors." + behavior.name +
               ": a cyclo_wbc_human policy needs teleop_source");
     }
+    const auto & joints = data->joint_map.controller_joint_names;
+    auto observations = std::make_unique<CycloHumanObservation>(node_, config, joints, data);
+    auto * human = observations.get();
+    auto * policy = add_runtime(data, std::make_unique<PolicyRuntime>(
+          node_, behavior.name, behavior.policy_path.string(), config, joints, data,
+          nullptr, std::move(observations)));
     auto session = std::make_unique<OperatorSessionRuntime>(
       node_, behavior.name, behavior.on_loss, &data->teleop_sources.at(behavior.teleop_source),
       data, policy, [policy]() {return policy->inputs_available();},
       config.joint_properties().position_limits, behavior.startup_seconds,
-      behavior.mode_transition_seconds);
+      behavior.mode_transition_seconds, config.step_dt());
     session->set_input_age([human]() {return human->take_max_age_ms();});
     // Cyclo-BFM's export split at its latent next to it (human_encoder.onnx,
-    // decoder.onnx): the RT step runs the split (as MorphMimic 204) and the z32
+    // decoder.onnx): the RT step runs the split (as MorphMimic) and the z32
     // goes out on /ai_sapiens/wbc/latent.
     const auto dir = behavior.policy_path.parent_path().parent_path();
     if (std::filesystem::exists(dir / "human_encoder.onnx") &&

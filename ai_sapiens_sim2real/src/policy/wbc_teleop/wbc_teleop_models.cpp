@@ -146,9 +146,10 @@ private:
 };
 
 /**
- * MorphMimic packed policy (one ONNX, 3821 -> 29).
+ * MorphMimic packed policy (3821 -> 29).
  *   IDLE: Motion branch on the nominal stand. POSE: Human branch on the
- *   operator window turned onto the robot, heading and origin fixed per epoch.
+ *   operator window turned onto the robot, heading and origin fixed per epoch;
+ *   split at its latent (human_encoder.onnx, k1_decoder.onnx) when both are installed.
  */
 class MorphModel : public WbcTeleopModel
 {
@@ -187,11 +188,8 @@ public:
 
   void set_reference_age(double seconds) override
   {
-    // As Cyclo-BFM: one 20 ms frame per 20 ms of capture age (rounded), at most nine;
-    // the window ends at the newest frame, so a late one is shifted onto it.
-    held_ = seconds > 0.0 ? std::min<size_t>(
-      static_cast<size_t>(std::floor((seconds * 1000.0 + 10.0) / 20.0)), kMorphHistoryFrames - 1) :
-      0U;
+    // As Cyclo-BFM: the window ends at the newest frame, so a late one is shifted onto it.
+    held_ = morph_late_frames(seconds);
   }
 
   void step(
@@ -202,11 +200,7 @@ public:
       throw std::runtime_error("MorphMimic has no exposed latent (LATENT needs a SONIC model)");
     }
     if (mode == ReferenceMode::Pose && reference != nullptr && held_ > 0) {
-      for (size_t f = 0; f < kMorphHistoryFrames; ++f) {
-        const size_t src = std::min(f + held_, kMorphHistoryFrames - 1);
-        std::copy_n(reference + src * kMorphHumanFrame, kMorphHumanFrame,
-          aged_.begin() + f * kMorphHumanFrame);
-      }
+      shift_morph_window(reference, held_, aged_.data());
       reference = aged_.data();
     }
     core_.build_input(robot, mode, reference, obs_.at(input_name_).data());

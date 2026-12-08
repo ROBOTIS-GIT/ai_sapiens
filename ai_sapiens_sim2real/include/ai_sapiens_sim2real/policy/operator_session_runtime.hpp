@@ -64,7 +64,7 @@ public:
     const TeleopSourceInput * source, SharedControlData * data,
     PolicyRuntimeBase * inner, std::function<bool()> inputs_available,
     std::vector<PositionLimit> position_limits, double startup_seconds = 3.0,
-    double mode_transition_seconds = 2.0);
+    double mode_transition_seconds = 2.0, double step_dt = 0.02);
 
   // Publish each step's z32 of the policy split at its latent (Cyclo-BFM; the caller
   // installs split->run as the policy's inference) on `topic` as WbcLatent: the RT
@@ -109,14 +109,13 @@ private:
   std::atomic<const char *> pending_loss_{nullptr};
 
   // initial_offset (entry, IDLE <-> POSE)
-  void start_offset(const std::vector<float> & from, double seconds);
+  void start_offset(const std::vector<float> & from);
   JointCommand target_;
   std::vector<float> entry_posture_, offset_;
   size_t offset_steps_{0}, offset_total_{0};
   size_t startup_steps_, transition_steps_;
   bool first_target_{true};
   bool was_pose_{false};
-  double step_dt_{0.02};
   SharedControlData * data_;
 
   std::function<float()> take_input_age_ms_;
