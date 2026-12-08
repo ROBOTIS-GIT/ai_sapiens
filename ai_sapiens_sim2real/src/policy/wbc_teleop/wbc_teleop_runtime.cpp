@@ -143,6 +143,10 @@ PolicyUpdateResult WbcTeleopRuntime::update(const rclcpp::Duration & period)
   }
   accumulated_ += period.seconds();
   if (accumulated_ < behavior_.policy_dt) {
+    // As PolicyRuntime: wake the GPU one control period before the next policy step.
+    if (accumulated_ + period.seconds() >= behavior_.policy_dt) {
+      model_->prepare();
+    }
     return PolicyUpdateResult::Skipped;  // the last target stays in effect
   }
   accumulated_ = std::fmod(accumulated_, behavior_.policy_dt);
