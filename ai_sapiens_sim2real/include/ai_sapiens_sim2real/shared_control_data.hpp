@@ -33,6 +33,7 @@
 #include "ai_sapiens_sim2real/policy/gait_clock.hpp"
 #include "ai_sapiens_sim2real/policy/teleop_source_input.hpp"
 #include "ai_sapiens_sim2real/policy/wbc_teleop/latent_command_input.hpp"
+#include "ai_sapiens_sim2real/policy/wbc_teleop/motion_reference_input.hpp"
 #include "ai_sapiens_sim2real/policy/wbc_teleop/teleop_reference_input.hpp"
 
 namespace ai_sapiens_sim2real
@@ -211,6 +212,9 @@ struct SharedControlData
   // External motion-token chunks (kind: wbc_teleop, input: latent), one slot per
   // topic, each written by its LatentCommandInputHandle.
   LatentCommandInputs latent_commands;
+  // Generated robot motions (kind: wbc_teleop, input: motion), one slot per topic,
+  // each written by its MotionReferenceInputHandle.
+  MotionReferenceInputs motion_references;
   // Operator device gating each teleoperated behavior (by behavior name).
   std::unordered_map<std::string, const TeleopSourceInput *> behavior_teleop_sources;
 

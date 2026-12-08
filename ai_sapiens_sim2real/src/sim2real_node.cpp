@@ -32,7 +32,9 @@
 #include "ai_sapiens_sim2real/sensor_handles/joint_states_sensor_handle.hpp"
 #include "ai_sapiens_sim2real/policy/wbc_teleop/wbc_teleop_model.hpp"
 #include "ai_sapiens_sim2real/sensor_handles/teleop_reference_input_handle.hpp"
+#include "ai_sapiens_sim2real/policy/wbc_teleop/sonic_core.hpp"
 #include "ai_sapiens_sim2real/sensor_handles/latent_command_input_handle.hpp"
+#include "ai_sapiens_sim2real/sensor_handles/motion_reference_input_handle.hpp"
 #include "ai_sapiens_sim2real/sensor_handles/teleop_source_input_handle.hpp"
 #include "ai_sapiens_sim2real/config/root_config.hpp"
 #include "ai_sapiens_sim2real/config/config_utils.hpp"
@@ -318,6 +320,18 @@ void Sim2RealNode::add_wbc_teleop_inputs()
           std::make_shared<LatentCommandInputHandle>(
             node_, &shared_data_->latent_commands[behavior.reference_topic],
             behavior.reference_topic, input_executor_.subscription_options()),
+          false);
+      }
+      continue;
+    }
+    if (behavior.input == "motion") {
+      if (shared_data_->motion_references.count(behavior.reference_topic) == 0U) {
+        control_loop_->add_sensor_handle(
+          std::make_shared<MotionReferenceInputHandle>(
+            node_, &shared_data_->motion_references[behavior.reference_topic],
+            behavior.reference_topic,
+            wbc_teleop::load_sonic_contract(behavior.model_dir).joint_names,
+            input_executor_.subscription_options()),
           false);
       }
       continue;

@@ -102,6 +102,12 @@ void build_smpl_encoder_input(
   const float * joints, const float * roots, const float * wrists, const Quat & orientation,
   int selector, float * output);
 
+// Encoder input of the robot branch on a robot motion window: joint positions and
+// velocities (10 frames x 23, K1 order) and root quaternions (10 x wxyz).
+void build_robot_encoder_input(
+  const SonicContract & contract, const float * joints, const float * velocities,
+  const float * roots, const Quat & orientation, float * output);
+
 // Encoder input of the robot branch holding the nominal stand at the current heading (IDLE).
 void build_idle_encoder_input(
   const SonicContract & contract, const Quat & orientation, float * output);
@@ -117,6 +123,8 @@ class SonicHeadingAlignment
 {
 public:
   void reset() {has_offset_ = false;}
+  // Turns the window's roots (10 x wxyz) by the epoch's offset.
+  void align_roots(const float * roots, const Quat & robot, float * aligned_roots);
   // Writes the aligned roots and the SMPL encoder input.
   void align(
     const float * joints, const float * roots, const float * wrists, const Quat & orientation,

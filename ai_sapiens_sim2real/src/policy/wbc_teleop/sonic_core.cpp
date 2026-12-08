@@ -312,6 +312,36 @@ void build_smpl_encoder_input(
   std::copy_n(wrists, kSmplWristValues, output + 1571);
 }
 
+void build_robot_encoder_input(
+  const SonicContract & contract, const float * joints, const float * velocities,
+  const float * roots, const Quat & orientation, float * output)
+{
+  require_finite(joints, kSonicHistoryFrames * kSonicJoints, "motion joints");
+  require_finite(velocities, kSonicHistoryFrames * kSonicJoints, "motion joint velocities");
+  require_finite(roots, kSmplRootValues, "motion roots");
+  auto inverse = normalized(orientation);
+  for (size_t i = 1; i < 4; ++i) {
+    inverse[i] *= -1.0;
+  }
+  // Selector 0: joint positions at 4, velocities at 234, root rotations at 470.
+  std::fill_n(output, kSonicEncoderInput, 0.0f);
+  output[1] = 1.0f;
+  for (size_t t = 0; t < kSonicHistoryFrames; ++t) {
+    for (size_t j = 0; j < kSonicJoints; ++j) {
+      const size_t source = t * kSonicJoints + static_cast<size_t>(contract.k1_to_isaac[j]);
+      output[4 + t * 23 + j] = joints[source];
+      output[234 + t * 23 + j] = velocities[source];
+    }
+    const Quat root{roots[4 * t], roots[4 * t + 1], roots[4 * t + 2], roots[4 * t + 3]};
+    const auto r = matrix(multiply(inverse, root));
+    for (size_t row = 0; row < 3; ++row) {
+      for (size_t col = 0; col < 2; ++col) {
+        output[470 + t * 6 + row * 2 + col] = static_cast<float>(r[row * 3 + col]);
+      }
+    }
+  }
+}
+
 void build_idle_encoder_input(
   const SonicContract & contract, const Quat & orientation, float * output)
 {
@@ -338,6 +368,13 @@ void SonicHeadingAlignment::align(
   int selector, float * aligned_roots, float * output)
 {
   const auto robot = normalized(orientation);
+  align_roots(roots, robot, aligned_roots);
+  build_smpl_encoder_input(joints, aligned_roots, wrists, robot, selector, output);
+}
+
+void SonicHeadingAlignment::align_roots(
+  const float * roots, const Quat & robot, float * aligned_roots)
+{
   Quat offset = offset_;
   if (!has_offset_) {
     const double delta = wrap(heading(robot) - heading(quaternion(roots)));
@@ -356,7 +393,6 @@ void SonicHeadingAlignment::align(
       aligned_roots[4 * t + i] = static_cast<float>(aligned[i]);
     }
   }
-  build_smpl_encoder_input(joints, aligned_roots, wrists, robot, selector, output);
 }
 
 void decode_sonic_action(

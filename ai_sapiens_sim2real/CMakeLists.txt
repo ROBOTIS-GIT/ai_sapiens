@@ -19,6 +19,7 @@ find_package(realtime_tools 3.2.0 REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(trajectory_msgs REQUIRED)
 find_package(control_msgs REQUIRED)
 find_package(ai_sapiens_interfaces REQUIRED)
 find_package(ament_index_cpp REQUIRED)
@@ -158,6 +159,7 @@ add_library(sim2real_core STATIC
   src/policy/supermimic/supermimic_policy_runtime.cpp
   src/sensor_handles/teleop_source_input_handle.cpp
   src/sensor_handles/latent_command_input_handle.cpp
+  src/sensor_handles/motion_reference_input_handle.cpp
   src/sensor_handles/teleop_reference_input_handle.cpp
   src/sensor_handles/imu_sensor_handle.cpp
   src/sensor_handles/joint_states_diagnostics.cpp
@@ -168,7 +170,7 @@ add_library(sim2real_core STATIC
 
 ament_target_dependencies(sim2real_core
   rclcpp rcpputils rcutils realtime_tools sensor_msgs geometry_msgs std_msgs
-  ai_sapiens_interfaces ament_index_cpp)
+  trajectory_msgs ai_sapiens_interfaces ament_index_cpp)
 target_link_libraries(sim2real_core
   input_gap_monitor
   yaml-cpp

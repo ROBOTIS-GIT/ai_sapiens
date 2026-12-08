@@ -42,7 +42,8 @@ std::string single_input(const OnnxInference & model, int64_t size, const std::s
 /**
  * GEAR-SONIC encoder/decoder.
  *   IDLE: robot-branch idle encoder. POSE: SMPL encoder on the reference, heading fixed
- *   per POSE epoch. Decoder on the token and the 750-value history.
+ *   per POSE epoch. MOTION: robot encoder on a generated robot motion, heading fixed
+ *   per MOTION epoch. Decoder on the token and the 750-value history.
  */
 class SonicModel : public WbcTeleopModel
 {
@@ -115,6 +116,15 @@ public:
         heading_.align(
           reference, reference + kSmplJointValues, reference + kSmplJointValues + kSmplRootValues,
           robot.orientation, contract_.smpl_selector, aligned_roots_.data(), encoder_input.data());
+      } else if (mode == ReferenceMode::Motion) {
+        if (last_mode_ != ReferenceMode::Motion) {
+          heading_.reset();  // a new motion starts at the robot's heading
+        }
+        const float * joints = reference + kSmplRootValues;
+        heading_.align_roots(reference, robot.orientation, aligned_roots_.data());
+        build_robot_encoder_input(
+          contract_, joints, joints + kSonicHistoryFrames * kSonicJoints, aligned_roots_.data(),
+          robot.orientation, encoder_input.data());
       } else {
         build_idle_encoder_input(contract_, robot.orientation, encoder_input.data());
       }
@@ -209,7 +219,7 @@ public:
     const RobotState & robot, ReferenceMode mode, const float * reference, double ramp,
     JointArray & target) override
   {
-    if (mode == ReferenceMode::Latent) {
+    if (mode == ReferenceMode::Latent || mode == ReferenceMode::Motion) {
       throw std::runtime_error("MorphMimic has no exposed latent (LATENT needs a SONIC model)");
     }
     if (mode == ReferenceMode::Pose && reference != nullptr && held_ > 0) {
@@ -334,6 +344,7 @@ const char * reference_mode_name(ReferenceMode mode)
     case ReferenceMode::Idle: return "IDLE";
     case ReferenceMode::Pose: return "POSE";
     case ReferenceMode::Latent: return "LATENT";
+    case ReferenceMode::Motion: return "MOTION";
   }
   return "UNKNOWN";
 }

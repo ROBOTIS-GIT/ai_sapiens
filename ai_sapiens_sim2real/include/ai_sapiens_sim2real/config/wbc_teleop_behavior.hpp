@@ -39,10 +39,13 @@ struct WbcTeleopBehavior
   // "operator": a device relay's reference window drives POSE (PICO teleop).
   // "latent": external motion tokens (ai_sapiens_interfaces/WbcLatentCommand, for
   // example a VLA) drive the SONIC decoder; no operator device is required.
+  // "motion": a generated robot motion (trajectory_msgs/JointTrajectory windows, for
+  // example from Motion Mamba) drives the SONIC robot encoder; no operator device.
   std::string input{"operator"};
   std::string reference_topic;         // operator: std_msgs/Float64MultiArray from the device
                                        // relay (smpl_reference: sonic, human_reference:
-                                       // morph); latent: the WbcLatentCommand topic
+                                       // morph); latent: the WbcLatentCommand topic;
+                                       // motion: the JointTrajectory topic
   std::string teleop_source;           // root teleop_sources entry (required for operator)
   // Every policy step's token (ai_sapiens_interfaces/WbcLatent) for SONIC models;
   // empty disables it.
@@ -59,7 +62,8 @@ struct WbcTeleopBehavior
   // Empty: the model's own (SONIC crossfade, MorphMimic initial_offset).
   std::string mode_transition;
   double reference_timeout{0.2};       // POSE needs a reference this fresh, else IDLE;
-                                       // LATENT holds the last token this long
+                                       // LATENT holds the last token this long,
+                                       // MOTION the last received frame
   // Per-joint target slew limit in K1 order (K1_WBC_ACTIVE_TARGET_SLEW_RATES_RAD_S),
   // applied when enforce_slew_limits (K1_WBC_ENFORCE_ACTIVE_TARGET_SLEW_LIMITS).
   std::vector<double> slew_rates;

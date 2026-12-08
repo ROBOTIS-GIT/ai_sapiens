@@ -38,6 +38,11 @@ constexpr size_t kMaxReferenceValues = 1680;  // largest window (MorphMimic)
 // External motion tokens (GR00T SONIC latent, ai_sapiens_interfaces/WbcLatentCommand).
 constexpr size_t kLatentValues = 64;
 constexpr size_t kMaxLatentFrames = 64;  // one chunk (the upstream VLA horizon is 40)
+// A generated robot motion's window (MOTION): the current frame and nine more, 0.1 s
+// apart: root quaternions (w, x, y, z), joint positions, joint velocities (K1 order).
+constexpr size_t kMotionWindowFrames = 10;
+constexpr size_t kMotionFrameStride = 5;  // 0.1 s of 50 Hz frames
+constexpr size_t kMotionWindowValues = kMotionWindowFrames * (4 + 2 * kTeleopJoints);
 
 using JointArray = std::array<float, kTeleopJoints>;
 using IndexArray = std::array<int32_t, kTeleopJoints>;
@@ -45,7 +50,8 @@ using Quat = std::array<double, 4>;  // w, x, y, z
 
 // IDLE: the robot holds the model's neutral stand. POSE: the operator drives it.
 // LATENT: an external motion token (a VLA) drives the decoder directly.
-enum class ReferenceMode {None, Idle, Pose, Latent};
+// MOTION: a generated robot motion (Motion Mamba) drives the robot encoder.
+enum class ReferenceMode {None, Idle, Pose, Latent, Motion};
 
 const char * reference_mode_name(ReferenceMode mode);
 
@@ -119,7 +125,8 @@ public:
   // backend can wake the device ahead of it.
   virtual void prepare() {}
   // One policy step. reference: the newest POSE window in POSE, the token
-  // (kLatentValues) in LATENT, unread in IDLE.
+  // (kLatentValues) in LATENT, the motion window (kMotionWindowValues) in MOTION,
+  // unread in IDLE.
   // ramp: action gain in [0, 1]. Throws std::exception on invalid input.
   virtual void step(
     const RobotState & robot, ReferenceMode mode, const float * reference, double ramp,

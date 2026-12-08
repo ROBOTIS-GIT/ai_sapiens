@@ -397,6 +397,41 @@ robot on the VLA's plan through network jitter.
     # latent_topic: /ai_sapiens/wbc/latent   # "" disables the per-step output
 ```
 
+#### Motion interface (SONIC models)
+
+An `input: motion` state (K1: `MimicMotionGearSonic`, not on the RC selector yet)
+plays a generated robot motion through the SONIC robot encoder (the branch the
+IDLE stand uses), for example from the Motion Mamba generator
+(`motion_mamba_gen`, a container on a GPU host that publishes with
+`zenoh_ros2_sdk`). The generator sends one `trajectory_msgs/JointTrajectory` per
+generated window on `reference_topic`:
+
+| Field | Content |
+| --- | --- |
+| `header.frame_id` | the motion's id; a new id starts a new motion |
+| `joint_names` | `root_qw root_qx root_qy root_qz` and the model's 23 joints, in any order (others, such as `root_x/y/z`, are ignored) |
+| `points` | 50 Hz frames; `time_from_start` counts from the start of the motion, each message continuing the previous one (at most 60 s per motion) |
+
+The state plays a motion whose first window arrives while it runs (never one
+received before entry), one frame per policy step, with the motion's heading
+turned onto the robot's at its start. The encoder sees the frame for now and
+nine more 0.1 s apart, so windows must arrive ahead of playback; the last
+received frame holds for `reference_timeout`, then the motion is over (or its
+generator stalled: it is not resumed) and the robot returns to the stand. A new
+motion replaces a running one. MOTION <-> IDLE switches blend over
+`mode_transition_seconds`; ramp, entry transition, joint range, effort checks
+and the tilt failsafe are the same as for the operator states.
+
+```yaml
+  teleop_gear_sonic_motion:
+    kind: wbc_teleop
+    model: sonic
+    input: motion                     # operator (default) | latent | motion
+    asset: teleop/gear_sonic
+    optional: true
+    reference_topic: /motion_mamba/reference
+```
+
 ## Build
 
 ROS 2 Jazzy, the workspace package dependencies, and
@@ -486,6 +521,7 @@ Default runtime interfaces are:
 | Input | `teleop_sources` `status_topic` (per device) | `ai_sapiens_interfaces/msg/TeleopSourceStatus` |
 | Input | `wbc_teleop` `reference_topic` (per topic) | `std_msgs/msg/Float64MultiArray` (reference v1: SMPL 789, human 1689) |
 | Input | `wbc_teleop` `input: latent` `reference_topic` (per topic) | `ai_sapiens_interfaces/msg/WbcLatentCommand` |
+| Input | `wbc_teleop` `input: motion` `reference_topic` (per topic) | `trajectory_msgs/msg/JointTrajectory` |
 | Output | `wbc_teleop` `latent_topic` (SONIC states, default `/ai_sapiens/wbc/latent`) | `ai_sapiens_interfaces/msg/WbcLatent` |
 | Output | `/joint_group_impedance_controller/commands` | `ai_sapiens_interfaces/msg/JointImpedanceCommand` |
 | Output | `/ai_sapiens/mode_status` | `ai_sapiens_interfaces/msg/ModeStatus` |

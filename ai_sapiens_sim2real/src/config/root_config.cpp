@@ -434,11 +434,13 @@ WbcTeleopBehavior RootConfig::read_wbc_teleop_behavior(
   if (behavior_node["input"]) {
     behavior.input = behavior_node["input"].as<std::string>();
   }
-  if (behavior.input != "operator" && behavior.input != "latent") {
-    throw std::runtime_error(path + ".input must be operator or latent");
+  if (behavior.input != "operator" && behavior.input != "latent" && behavior.input != "motion") {
+    throw std::runtime_error(path + ".input must be operator, latent or motion");
   }
-  if (behavior.input == "latent" && behavior.model != "sonic") {
-    throw std::runtime_error(path + ": input latent needs a SONIC model (an exposed token)");
+  if (behavior.input != "operator" && behavior.model != "sonic") {
+    throw std::runtime_error(
+            path + ": input " + behavior.input +
+            " needs a SONIC model (an exposed token, a robot encoder)");
   }
   behavior.reference_topic =
     read_required_yaml_string(behavior_node["reference_topic"], path + ".reference_topic");

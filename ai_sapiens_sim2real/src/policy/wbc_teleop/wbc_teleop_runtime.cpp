@@ -36,7 +36,7 @@ WbcTeleopRuntime::WbcTeleopRuntime(
   sensors_(&shared_data->sensors),
   teleop_(behavior_.teleop_source.empty() ?
     nullptr : &shared_data->teleop_sources.at(behavior_.teleop_source)),
-  reference_(behavior_.input == "latent" ?
+  reference_(behavior_.input != "operator" ?
     nullptr : &shared_data->teleop_references[behavior_.reference_topic]),
   requests_(&shared_data->requests),
   output_(&shared_data->output)
@@ -63,6 +63,9 @@ WbcTeleopRuntime::WbcTeleopRuntime(
     }
     latent_ = &shared_data->latent_commands[behavior_.reference_topic];
     checkpoint_key_ = wbc_teleop::checkpoint_key(checkpoint_);
+  }
+  if (behavior_.input == "motion") {
+    motion_ = &shared_data->motion_references[behavior_.reference_topic];
   }
   if (!behavior_.latent_topic.empty() && model_->latent() != nullptr) {
     latent_publisher_ = std::make_unique<LatentPublisher>(
@@ -125,6 +128,9 @@ void WbcTeleopRuntime::enter()
   if (latent_ != nullptr && select_latent_mode() == ReferenceMode::Latent) {
     pending_latent_entry_log_.store(true, std::memory_order_release);
   }
+  // A motion received before entry is not played: only one that starts afterwards.
+  motion_active_ = false;
+  motion_key_ = motion_ != nullptr ? motion_->motion_key : 0U;
   read_robot_state();
   last_target_ = robot_.q;  // slew limiting starts from the measured posture
   entry_posture_ = robot_.q;
@@ -200,10 +206,66 @@ WbcTeleopRuntime::ReferenceMode WbcTeleopRuntime::select_latent_mode()
   return ReferenceMode::Latent;
 }
 
+WbcTeleopRuntime::ReferenceMode WbcTeleopRuntime::select_motion_mode()
+{
+  if (motion_->frames == 0U) {
+    return ReferenceMode::Idle;
+  }
+  if (motion_->motion_key != motion_key_) {
+    motion_key_ = motion_->motion_key;
+    motion_active_ = true;
+    motion_frame_ = motion_starved_steps_ = 0U;
+    if (last_mode_ == ReferenceMode::Motion) {
+      // Replaces a running motion: one stand step, so the model starts a new
+      // heading epoch and the mode blend carries the robot into the new motion.
+      return ReferenceMode::Idle;
+    }
+  } else if (!motion_active_) {
+    return ReferenceMode::Idle;
+  } else if (motion_frame_ + 1U < motion_->frames) {
+    ++motion_frame_;
+    motion_starved_steps_ = 0U;
+  } else if (static_cast<double>(++motion_starved_steps_) * behavior_.policy_dt >
+    behavior_.reference_timeout)
+  {
+    motion_active_ = false;  // finished, or its generator stalled: not resumed
+    return ReferenceMode::Idle;
+  }
+  return ReferenceMode::Motion;
+}
+
+void WbcTeleopRuntime::fill_motion_window()
+{
+  // The frame for now and nine more 0.1 s apart; past the received frames the last
+  // one repeats. Velocities are the reference's own central differences.
+  constexpr size_t joints = wbc_teleop::kTeleopJoints;
+  constexpr size_t width = MotionReferenceInput::kFrameValues;
+  const size_t last = motion_->frames - 1U;
+  const float * frames = motion_->values.data();
+  float * roots = motion_window_.data();
+  float * q = roots + 4U * wbc_teleop::kMotionWindowFrames;
+  float * v = q + joints * wbc_teleop::kMotionWindowFrames;
+  for (size_t t = 0; t < wbc_teleop::kMotionWindowFrames; ++t) {
+    const size_t i = std::min(motion_frame_ + t * wbc_teleop::kMotionFrameStride, last);
+    const size_t before = i > 0U ? i - 1U : i, after = std::min(i + 1U, last);
+    const float span = static_cast<float>(static_cast<double>(after - before) *
+      behavior_.policy_dt);
+    std::copy_n(frames + i * width, 4U, roots + 4U * t);
+    for (size_t j = 0; j < joints; ++j) {
+      q[t * joints + j] = frames[i * width + 4U + j];
+      v[t * joints + j] = after == before ? 0.0f :
+        (frames[after * width + 4U + j] - frames[before * width + 4U + j]) / span;
+    }
+  }
+}
+
 WbcTeleopRuntime::ReferenceMode WbcTeleopRuntime::select_mode()
 {
   if (latent_ != nullptr) {
     return select_latent_mode();
+  }
+  if (motion_ != nullptr) {
+    return select_motion_mode();
   }
   // POSE uses only references produced after the operator asked for POSE, and
   // falls back to IDLE (the stand) while none is fresh, as the WBC server does.
@@ -271,6 +333,9 @@ void WbcTeleopRuntime::run_policy(ReferenceMode mode)
     input = reference_->values.data();
   } else if (mode == ReferenceMode::Latent) {
     input = latent_token_;
+  } else if (mode == ReferenceMode::Motion) {
+    fill_motion_window();
+    input = motion_window_.data();
   }
   ++active_steps_;
   const double ramp_steps =
@@ -288,7 +353,8 @@ void WbcTeleopRuntime::run_policy(ReferenceMode mode)
       auto & row = trace_[k];
       row.t = std::chrono::duration<double>(
         std::chrono::system_clock::now().time_since_epoch()).count();
-      row.mode = mode == ReferenceMode::Pose ? 1.0f : (mode == ReferenceMode::Latent ? 2.0f : 0.0f);
+      row.mode = mode == ReferenceMode::Pose ? 1.0f : (mode == ReferenceMode::Latent ? 2.0f :
+        (mode == ReferenceMode::Motion ? 3.0f : 0.0f));
       std::copy(robot_.q.begin(), robot_.q.end(), row.q);
       std::copy(robot_.v.begin(), robot_.v.end(), row.v);
       std::copy(robot_.gyro.begin(), robot_.gyro.end(), row.gyro);
@@ -298,6 +364,8 @@ void WbcTeleopRuntime::run_policy(ReferenceMode mode)
       std::copy(policy_target_.begin(), policy_target_.end(), row.policy_target);
       if (mode == ReferenceMode::Latent) {
         std::copy(input, input + wbc_teleop::kLatentValues, row.reference);
+      } else if (mode == ReferenceMode::Motion) {
+        std::copy(motion_window_.begin(), motion_window_.end(), row.reference);
       } else if (reference_ != nullptr) {
         std::copy(reference_->values.begin(), reference_->values.end(), row.reference);
       }

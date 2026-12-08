@@ -37,6 +37,7 @@
 #include "ai_sapiens_sim2real/policy/wbc_teleop/sonic_core.hpp"
 #include "ai_sapiens_sim2real/policy/wbc_teleop/wbc_teleop_runtime.hpp"
 #include "ai_sapiens_sim2real/sensor_handles/latent_command_input_handle.hpp"
+#include "ai_sapiens_sim2real/sensor_handles/motion_reference_input_handle.hpp"
 #include "ai_sapiens_sim2real/sensor_handles/teleop_reference_input_handle.hpp"
 #include "ai_sapiens_sim2real/shared_control_data.hpp"
 
@@ -261,6 +262,8 @@ public:
     runtime_ = std::make_unique<ai_sapiens_sim2real::WbcTeleopRuntime>(node_, behavior, &data_);
     if (behavior.input == "latent") {
       latent_ = &data_.latent_commands.at(behavior.reference_topic);
+    } else if (behavior.input == "motion") {
+      motion_ = &data_.motion_references.at(behavior.reference_topic);
     } else {
       reference_ = &data_.teleop_references.at(behavior.reference_topic);
     }
@@ -281,6 +284,22 @@ public:
     latent_->received_at = std::chrono::steady_clock::now() -
       std::chrono::duration_cast<std::chrono::steady_clock::duration>(
       std::chrono::duration<double>(age_s));
+  }
+
+  // A motion as MotionReferenceInputHandle delivers it: upright roots, every joint of
+  // frame k at 0.1 * (k + 1).
+  void push_motion(const std::string & id, size_t frames)
+  {
+    constexpr size_t width = ai_sapiens_sim2real::MotionReferenceInput::kFrameValues;
+    for (size_t k = 0; k < frames; ++k) {
+      std::fill_n(motion_->values.begin() + k * width, width,
+        0.1f * static_cast<float>(k + 1));
+      motion_->values[k * width] = 1.0f;
+      std::fill_n(motion_->values.begin() + k * width + 1, 3, 0.0f);
+    }
+    motion_->frames = frames;
+    motion_->motion_key = core::checkpoint_key(id);
+    ++motion_->count;
   }
 
   PolicyUpdateResult tick(double seconds = 0.001)
@@ -307,6 +326,7 @@ public:
   ai_sapiens_sim2real::TeleopSourceInput * pico_{nullptr};
   ai_sapiens_sim2real::TeleopReferenceInput * reference_{nullptr};
   ai_sapiens_sim2real::LatentCommandInput * latent_{nullptr};
+  ai_sapiens_sim2real::MotionReferenceInput * motion_{nullptr};
   std::shared_ptr<rclcpp::Node> node_;
   std::unique_ptr<ai_sapiens_sim2real::WbcTeleopRuntime> runtime_;
   bool morph_{false};
@@ -967,7 +987,8 @@ TEST(WbcTeleopLatent, ConfigNeedsASonicModelAndNoOperatorDevice)
       std::ofstream(path) << doc;
       return path;
     };
-  // MorphMimic has no exposed latent; inputs are operator or latent; one topic, one input.
+  // MorphMimic has no exposed latent; inputs are operator, latent or motion; one topic,
+  // one input.
   EXPECT_THROW(ai_sapiens_sim2real::RootConfig{variant("model", "morph")}, std::exception);
   EXPECT_THROW(ai_sapiens_sim2real::RootConfig{variant("input", "keyboard")}, std::exception);
   EXPECT_THROW(
@@ -1082,6 +1103,201 @@ TEST(WbcTeleopLatent, DrivesTheDecoderWithExternalTokensAndPublishesTheLatent)
   // IDLE tokens are the encoder's stand (stub encoder: its first inputs), not a command.
   EXPECT_EQ(received[0].token, received[4].token);
   EXPECT_NE(received[0].token, received[1].token);
+  EXPECT_TRUE(fixture.data_.requests.state_name.empty());  // no device: no session loss
+}
+
+// A motion state (Motion Mamba input) on its own topic.
+const char * kMotionState =
+  "  teleop_motion:\n"
+  "    kind: wbc_teleop\n"
+  "    model: sonic\n"
+  "    input: motion\n"
+  "    asset: model\n"
+  "    reference_topic: /test/motion_reference\n"
+  "    latent_topic: /test/motion_latent\n"
+  "    reference_timeout: 0.04\n"
+  "    policy_action_transition:\n"
+  "      enabled: true\n"
+  "      duration: 0.04\n";
+
+TEST(SonicCore, RobotEncoderInputHoldsTheMotionWindowAndMatchesTheIdleStand)
+{
+  const auto contract = core::load_sonic_contract(kData / "model");
+  // Yaw 0.7 then pitch 0.2: the stand at the robot's heading, seen from a tilted robot.
+  const core::Quat robot{std::cos(0.35) * std::cos(0.1), -std::sin(0.35) * std::sin(0.1),
+    std::cos(0.35) * std::sin(0.1), std::sin(0.35) * std::cos(0.1)};
+  std::vector<float> q(230), v(230, 0.0f), roots(40, 0.0f);
+  std::vector<float> idle(core::kSonicEncoderInput), built(core::kSonicEncoderInput);
+  for (size_t t = 0; t < 10; ++t) {
+    std::copy(contract.nominal.begin(), contract.nominal.end(), q.begin() + t * 23);
+    roots[4 * t] = static_cast<float>(std::cos(0.35));
+    roots[4 * t + 3] = static_cast<float>(std::sin(0.35));
+  }
+  core::build_idle_encoder_input(contract, robot, idle.data());
+  core::build_robot_encoder_input(
+    contract, q.data(), v.data(), roots.data(), robot, built.data());
+  for (size_t i = 0; i < built.size(); ++i) {
+    ASSERT_NEAR(built[i], idle[i], 1e-5) << i;
+  }
+
+  // Positions and velocities land frame-major in Isaac order; nothing else is written.
+  for (size_t i = 0; i < q.size(); ++i) {
+    q[i] = 0.01f * static_cast<float>(i);
+    v[i] = -q[i];
+  }
+  core::build_robot_encoder_input(
+    contract, q.data(), v.data(), roots.data(), robot, built.data());
+  EXPECT_FLOAT_EQ(built[0], 0.0f);
+  EXPECT_FLOAT_EQ(built[1], 1.0f);
+  for (size_t t = 0; t < 10; ++t) {
+    for (size_t j = 0; j < 23; ++j) {
+      const float expected = q[t * 23 + static_cast<size_t>(contract.k1_to_isaac[j])];
+      EXPECT_FLOAT_EQ(built[4 + t * 23 + j], expected);
+      EXPECT_FLOAT_EQ(built[234 + t * 23 + j], -expected);
+    }
+  }
+  for (size_t i = 464; i < built.size(); ++i) {
+    if (i < 470 || i >= 530) {
+      EXPECT_FLOAT_EQ(built[i], 0.0f) << i;
+    }
+  }
+  q[7] = std::nanf("");
+  EXPECT_THROW(core::build_robot_encoder_input(
+      contract, q.data(), v.data(), roots.data(), robot, built.data()), std::invalid_argument);
+}
+
+// A window as the Motion Mamba generator sends it: frames [first, first + frames) at
+// 50 Hz, joints in reverse order after the root; joint j of frame k holds 0.01 * k + j.
+trajectory_msgs::msg::JointTrajectory motion_message(
+  const std::string & id, size_t first, size_t frames)
+{
+  trajectory_msgs::msg::JointTrajectory msg;
+  msg.header.frame_id = id;
+  msg.joint_names = {"root_x", "root_y", "root_z", "root_qw", "root_qx", "root_qy", "root_qz"};
+  msg.joint_names.insert(msg.joint_names.end(), kJoints.rbegin(), kJoints.rend());
+  for (size_t k = first; k < first + frames; ++k) {
+    trajectory_msgs::msg::JointTrajectoryPoint point;
+    point.positions.assign(30, 0.0);
+    point.positions[3] = 1.0;
+    for (size_t j = 0; j < 23; ++j) {
+      point.positions[7 + 22 - j] = 0.01 * static_cast<double>(k) + static_cast<double>(j);
+    }
+    point.time_from_start.sec = static_cast<int32_t>(k / 50);
+    point.time_from_start.nanosec = static_cast<uint32_t>(k % 50) * 20000000U;
+    msg.points.push_back(point);
+  }
+  return msg;
+}
+
+TEST(MotionReferenceInputHandle, AppendsTheContiguousWindowsOfOneMotion)
+{
+  using Input = ai_sapiens_sim2real::MotionReferenceInput;
+  Input slot;
+  auto node = std::make_shared<rclcpp::Node>("motion_reference_handle_test");
+  ai_sapiens_sim2real::MotionReferenceInputHandle handle(
+    node, &slot, "/test/motion_handle", kJoints);
+  EXPECT_EQ(handle.on_trajectory(motion_message("walk#1", 0, 103)), nullptr);
+  EXPECT_EQ(handle.on_trajectory(motion_message("walk#1", 103, 104)), nullptr);
+  handle.update(rclcpp::Time{});
+  EXPECT_EQ(slot.count, 2U);
+  EXPECT_EQ(slot.frames, 207U);
+  EXPECT_EQ(slot.motion_key, core::checkpoint_key("walk#1"));
+  EXPECT_FLOAT_EQ(slot.values[150 * Input::kFrameValues], 1.0f);          // root w
+  EXPECT_FLOAT_EQ(slot.values[150 * Input::kFrameValues + 4 + 2], 3.5f);  // joint 2, by name
+
+  const auto good = motion_message("walk#1", 207, 4);
+  EXPECT_NE(handle.on_trajectory(motion_message("walk#1", 300, 4)), nullptr);  // a window lost
+  EXPECT_NE(handle.on_trajectory(motion_message("turn#2", 3, 4)), nullptr);    // not from 0
+  EXPECT_NE(handle.on_trajectory(motion_message("", 207, 4)), nullptr);
+  EXPECT_NE(handle.on_trajectory(motion_message("long#3", 0, 3001)), nullptr);
+  auto bad = good;
+  bad.joint_names[9] = "tail_joint";  // a model joint is missing
+  EXPECT_NE(handle.on_trajectory(bad), nullptr);
+  bad = good;
+  bad.points[2].positions[12] = std::nan("");
+  EXPECT_NE(handle.on_trajectory(bad), nullptr);
+  bad = good;
+  bad.points[1].positions[3] = 0.5;  // root quaternion is not unit
+  EXPECT_NE(handle.on_trajectory(bad), nullptr);
+  bad = good;
+  bad.points[3].positions.pop_back();
+  EXPECT_NE(handle.on_trajectory(bad), nullptr);
+  bad = good;
+  bad.points.clear();
+  EXPECT_NE(handle.on_trajectory(bad), nullptr);
+  handle.update(rclcpp::Time{});
+  EXPECT_EQ(slot.count, 2U);  // nothing of a dropped window is kept
+  EXPECT_EQ(slot.frames, 207U);
+
+  EXPECT_EQ(handle.on_trajectory(motion_message("turn#2", 0, 5)), nullptr);  // a new motion
+  handle.update(rclcpp::Time{});
+  EXPECT_EQ(slot.frames, 5U);
+  EXPECT_EQ(slot.motion_key, core::checkpoint_key("turn#2"));
+}
+
+TEST(WbcTeleopMotion, ConfigNeedsASonicModelAndNoOperatorDevice)
+{
+  const auto motion = load_behavior(kMotionState, "teleop_motion");
+  EXPECT_EQ(motion.input, "motion");
+  EXPECT_TRUE(motion.teleop_source.empty());
+  auto path = write_root_config(kMotionState);
+  auto doc = YAML::LoadFile(path.string());
+  doc["state_behaviors"]["teleop_motion"]["model"] = "morph";
+  std::ofstream(path) << doc;
+  EXPECT_THROW(ai_sapiens_sim2real::RootConfig{path}, std::exception);
+}
+
+TEST(WbcTeleopMotion, PlaysAMotionThatStartsAfterEntryThroughTheRobotEncoder)
+{
+  RuntimeFixture fixture(kMotionState, "teleop_motion");
+  std::vector<ai_sapiens_interfaces::msg::WbcLatent> received;
+  auto subscription = fixture.node_->create_subscription<ai_sapiens_interfaces::msg::WbcLatent>(
+    "/test/motion_latent", rclcpp::QoS(50),
+    [&received](const ai_sapiens_interfaces::msg::WbcLatent & msg) {received.push_back(msg);});
+  const auto step = [&fixture]() {
+      EXPECT_EQ(fixture.tick(0.02), PolicyUpdateResult::TargetReady);
+    };
+
+  fixture.push_motion("before entry", 50);
+  fixture.runtime_->enter();
+  step();                              // 1: IDLE: a motion from before entry is not played
+  step();                              // 2: IDLE
+  fixture.push_motion("walk#1", 3);
+  step();                              // 3: MOTION, frame 0
+  step();                              // 4: frame 1
+  step();                              // 5: frame 2, the last received
+  step();                              // 6: held
+  step();                              // 7: held up to reference_timeout (0.04 s)
+  step();                              // 8: over: IDLE
+  fixture.push_motion("walk#1", 6);    // more of a motion that already ended
+  step();                              // 9: not resumed: IDLE
+  fixture.push_motion("turn#2", 2);
+  step();                              // 10: MOTION, frame 0 of the new motion
+  fixture.push_motion("wave#3", 2);    // replaces the running motion
+  step();                              // 11: one stand step (new heading epoch, new blend)
+  step();                              // 12: MOTION, frame 1 of wave#3
+  fixture.runtime_->flush_diagnostics();
+
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (received.size() < 12U && std::chrono::steady_clock::now() < deadline) {
+    rclcpp::spin_some(fixture.node_);
+  }
+  ASSERT_EQ(received.size(), 12U);
+  const std::vector<std::string> modes{"IDLE", "IDLE", "MOTION", "MOTION", "MOTION", "MOTION",
+    "MOTION", "IDLE", "IDLE", "MOTION", "IDLE", "MOTION"};
+  // Stub encoder: the token is the encoder input's first values (selector, one-hot,
+  // then the window's first frame of joints): push_motion's 0.1 * (frame + 1).
+  const std::vector<float> frames{0.0f, 0.0f, 0.1f, 0.2f, 0.3f, 0.3f, 0.3f, 0.0f, 0.0f, 0.1f,
+    0.0f, 0.2f};
+  for (size_t i = 0; i < received.size(); ++i) {
+    EXPECT_EQ(received[i].mode, modes[i]) << i;
+    ASSERT_EQ(received[i].token.size(), 64U);
+    EXPECT_FLOAT_EQ(received[i].token[1], 1.0f);  // the robot branch in IDLE and MOTION
+    if (modes[i] == "MOTION") {
+      EXPECT_FLOAT_EQ(received[i].token[4], frames[i]) << i;
+      EXPECT_FLOAT_EQ(received[i].token[26], frames[i]) << i;
+    }
+  }
   EXPECT_TRUE(fixture.data_.requests.state_name.empty());  // no device: no session loss
 }
 

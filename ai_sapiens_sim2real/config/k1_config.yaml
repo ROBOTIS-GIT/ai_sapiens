@@ -153,6 +153,12 @@ state_machine:
     MimicLatentGearSonic:
       parent: Mimic
       run: teleop_gear_sonic_latent
+    # The GEAR-SONIC robot encoder on a generated robot motion (Motion Mamba):
+    # trajectory_msgs/JointTrajectory windows on /motion_mamba/reference.
+    # No headset needed; without a running motion the robot holds the model's stand.
+    MimicMotionGearSonic:
+      parent: Mimic
+      run: teleop_gear_sonic_motion
 
 # Operator devices whose session gates the teleoperation states that name them
 # (teleop_source). The shared PICO relay (ai_sapiens_groot_wbc pico_relay) reports
@@ -323,6 +329,22 @@ state_behaviors:
     optional: true
     reference_topic: /ai_sapiens/wbc/latent_command
     reference_timeout: 0.3         # the last token of a chunk holds this long
+    ramp_seconds: 1.5
+    startup: initial_offset        # as teleop_gear_sonic
+    startup_seconds: 3.0
+    mode_transition: initial_offset
+    mode_transition_seconds: 2.0
+  # Motion state: the robot encoder runs on a generated robot motion (Motion Mamba
+  # generator, motion_mamba_gen): windows of 50 Hz frames, played from the first one
+  # that arrives while the state runs.
+  teleop_gear_sonic_motion:
+    kind: wbc_teleop
+    model: sonic
+    input: motion
+    asset: teleop/gear_sonic
+    optional: true
+    reference_topic: /motion_mamba/reference
+    reference_timeout: 0.3         # the last received frame holds this long
     ramp_seconds: 1.5
     startup: initial_offset        # as teleop_gear_sonic
     startup_seconds: 3.0

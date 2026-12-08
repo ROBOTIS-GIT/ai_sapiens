@@ -64,6 +64,13 @@ namespace ai_sapiens_sim2real
  *     VLA) instead of the encoder: LATENT while a chunk of this checkpoint has
  *     a token for now (the last one held for reference_timeout), else IDLE.
  *     LATENT <-> IDLE switches blend like IDLE <-> POSE.
+ *
+ * Motion (SONIC models):
+ *   - input: motion states play a generated robot motion (JointTrajectory windows,
+ *     Motion Mamba) through the robot encoder: MOTION from the first window that
+ *     arrives while the state runs, one frame per policy step, heading turned onto
+ *     the robot's at the start. The last received frame holds for reference_timeout;
+ *     then the motion is over (or its generator stalled) and the stand returns.
  */
 class WbcTeleopRuntime : public PolicyRuntimeBase
 {
@@ -88,6 +95,8 @@ private:
   const char * check_teleop_source() const;
   ReferenceMode select_mode();
   ReferenceMode select_latent_mode();
+  ReferenceMode select_motion_mode();
+  void fill_motion_window();
   void record_latent(ReferenceMode mode);
   void read_robot_state();
   void run_policy(ReferenceMode mode);
@@ -101,7 +110,13 @@ private:
 
   const SensorData * sensors_;
   const TeleopSourceInput * teleop_;        // null: a latent state without a device
-  const TeleopReferenceInput * reference_;  // null for input: latent
+  const TeleopReferenceInput * reference_;  // operator states only
+  const MotionReferenceInput * motion_{nullptr};  // input: motion only
+  uint64_t motion_key_{0};                  // the motion being played, or last seen
+  bool motion_active_{false};
+  size_t motion_frame_{0};                  // its frame for this policy step
+  size_t motion_starved_steps_{0};          // steps held on its last received frame
+  std::array<float, wbc_teleop::kMotionWindowValues> motion_window_{};
   const LatentCommandInput * latent_{nullptr};  // input: latent only
   const float * latent_token_{nullptr};     // this step's external token (LATENT)
   std::string checkpoint_;                  // the model's latent space ("" when it exposes none)
