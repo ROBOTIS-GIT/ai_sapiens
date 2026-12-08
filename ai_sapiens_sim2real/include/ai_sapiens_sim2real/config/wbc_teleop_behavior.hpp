@@ -77,8 +77,9 @@ struct WbcTeleopBehavior
   // so the robot settles before it follows the operator. Default (negative): the
   // entry's own length (startup_seconds for initial_offset, else the transition).
   double pose_entry_hold_seconds{-1.0};
-  // In POSE, a reference gap up to this long keeps POSE on the last window (aged
-  // onto its newest frame) instead of falling back to the stand; IDLE <-> POSE
+  // In POSE, a reference gap up to this long keeps POSE on the last window
+  // (MorphMimic ages it onto its newest frame; SONIC replays it as it is)
+  // instead of falling back to the stand; IDLE <-> POSE
   // otherwise follows the operator. Entering POSE still needs a reference younger
   // than reference_timeout. Short PICO / relay gaps (0.3-0.7 s, 2026-12-02 robot)
   // restarted the stand crossfade at every gap.

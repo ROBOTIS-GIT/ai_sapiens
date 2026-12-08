@@ -42,7 +42,6 @@ enum class WbcTeleopLoss
   TeleopSourceStopped,       // the operator ended the session (OFF)
   TeleopSourceRecalibrated,  // a new calibration session started
   OperatorIdle,              // pose_switch: the operator left POSE
-  PolicyFault,               // inference or observation failure
 };
 
 const char * wbc_teleop_loss_name(WbcTeleopLoss loss);
@@ -116,7 +115,7 @@ private:
   const TeleopReferenceInput * reference_;  // null for input: latent
   const LatentCommandInput * latent_{nullptr};  // input: latent only
   const float * latent_token_{nullptr};     // this step's external token (LATENT)
-  std::string checkpoint_;                  // the model's latent space ("" for MorphMimic)
+  std::string checkpoint_;                  // the model's latent space ("" when it exposes none)
   uint64_t checkpoint_key_{0};
   uint64_t mismatch_count_{0};
   ModeRequests * requests_;
@@ -153,7 +152,6 @@ private:
   std::atomic<int> pending_mode_log_{0};
   std::atomic<bool> pending_pose_entry_log_{false};
   // Fastest joint (rad/s) when entered while the robot moved; 0: it stood still.
-  std::atomic<float> pending_moving_entry_log_{0.0f};
   // The operator toggled IDLE/POSE during the stand hold: 1 POSE, 2 IDLE.
   std::atomic<int> pending_hold_toggle_log_{0};
   std::atomic<bool> pending_latent_entry_log_{false};

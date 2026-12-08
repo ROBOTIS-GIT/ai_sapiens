@@ -195,6 +195,22 @@ private:
 
 }  // namespace
 
+size_t morph_late_frames(double seconds)
+{
+  return seconds > 0.0 ? std::min<size_t>(
+    static_cast<size_t>(std::floor((seconds * 1000.0 + 10.0) / 20.0)), kMorphHistoryFrames - 1) :
+         0U;
+}
+
+void shift_morph_window(const float * window, size_t frames, float * shifted)
+{
+  for (size_t f = 0; f < kMorphHistoryFrames; ++f) {
+    const size_t from = std::min(f + frames, kMorphHistoryFrames - 1);
+    std::copy_n(window + from * kMorphHumanFrame, kMorphHumanFrame,
+      shifted + f * kMorphHumanFrame);
+  }
+}
+
 std::string file_sha256(const std::filesystem::path & path)
 {
   std::ifstream in(path, std::ios::binary);

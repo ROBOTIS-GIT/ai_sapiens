@@ -33,7 +33,6 @@ const char * wbc_teleop_loss_name(WbcTeleopLoss loss)
     case WbcTeleopLoss::TeleopSourceStopped: return "teleop_source_stopped";
     case WbcTeleopLoss::TeleopSourceRecalibrated: return "teleop_source_recalibrated";
     case WbcTeleopLoss::OperatorIdle: return "operator_idle";
-    case WbcTeleopLoss::PolicyFault: return "policy_fault";
   }
   return "unknown";
 }
@@ -105,12 +104,6 @@ WbcTeleopRuntime::WbcTeleopRuntime(
     latent_publisher_ ? behavior_.latent_topic.c_str() : "not published");
 }
 
-namespace
-{
-// rad/s: standing still in Velocity stays well below; a walking gait exceeds it.
-constexpr float kMovingEntryJointSpeed = 1.0f;
-}  // namespace
-
 void WbcTeleopRuntime::reset()
 {
   model_->reset();
@@ -144,13 +137,6 @@ void WbcTeleopRuntime::enter()
     pending_latent_entry_log_.store(true, std::memory_order_release);
   }
   read_robot_state();
-  // A robot still walking (Velocity) enters mid-step: allowed, but logged.
-  float fastest = 0.0f;
-  for (const float v : robot_.v) {
-    fastest = std::max(fastest, std::abs(v));
-  }
-  pending_moving_entry_log_.store(
-    fastest > kMovingEntryJointSpeed ? fastest : 0.0f, std::memory_order_release);
   last_target_ = robot_.q;  // slew limiting starts from the measured posture
   entry_posture_ = robot_.q;
   startup_steps_ = 0;
@@ -483,6 +469,11 @@ void WbcTeleopRuntime::flush_diagnostics()
       out.write(reinterpret_cast<const char *>(&trace_[trace_written_]),
         static_cast<std::streamsize>((n - trace_written_) * sizeof(TraceRow)));
       trace_written_ = n;
+      if (n == trace_.size()) {
+        RCLCPP_WARN(node_->get_logger(),
+          "[WbcTeleopRuntime] %s trace is full (%zu steps): later steps are not recorded",
+          behavior_.name.c_str(), n);
+      }
     }
   }
   publish_latents();
@@ -522,14 +513,6 @@ void WbcTeleopRuntime::flush_diagnostics()
       "[WbcTeleopRuntime] %s operator %s during the stand hold: %s",
       behavior_.name.c_str(), toggle == 1 ? "back in POSE" : "in IDLE",
       toggle == 1 ? "POSE after the hold" : "stays on the stand after the hold");
-  }
-  if (const float speed = pending_moving_entry_log_.exchange(0.0f, std::memory_order_acq_rel);
-    speed > 0.0f)
-  {
-    RCLCPP_WARN(log,
-      "[WbcTeleopRuntime] %s entered while the robot moves (fastest joint %.2f rad/s): "
-      "stop in Velocity before selecting a teleop state",
-      behavior_.name.c_str(), static_cast<double>(speed));
   }
   const auto loss = pending_loss_log_.exchange(WbcTeleopLoss::None, std::memory_order_acq_rel);
   if (loss != WbcTeleopLoss::None) {

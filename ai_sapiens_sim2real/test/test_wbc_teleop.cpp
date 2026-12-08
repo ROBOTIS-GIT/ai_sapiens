@@ -722,6 +722,28 @@ TEST(MorphCore, MatchesTheMorphMimicNativeEngine)
     std::invalid_argument);
 }
 
+TEST(MorphCore, LateWindowIsShiftedOntoItsNewestFrame)
+{
+  // One 20 ms frame per 20 ms of capture age, rounded, at most nine.
+  EXPECT_EQ(core::morph_late_frames(0.0), 0U);
+  EXPECT_EQ(core::morph_late_frames(0.009), 0U);
+  EXPECT_EQ(core::morph_late_frames(0.011), 1U);
+  EXPECT_EQ(core::morph_late_frames(0.06), 3U);
+  EXPECT_EQ(core::morph_late_frames(1.0), 9U);
+
+  // Frame f holds the value f: three frames late = frames 3..9, the newest repeated.
+  std::vector<float> window(core::kMorphWindow), shifted(core::kMorphWindow);
+  for (size_t k = 0; k < window.size(); ++k) {
+    window[k] = static_cast<float>(k / core::kMorphHumanFrame);
+  }
+  core::shift_morph_window(window.data(), 3U, shifted.data());
+  const float expected[] = {3, 4, 5, 6, 7, 8, 9, 9, 9, 9};
+  for (size_t f = 0; f < core::kMorphHistoryFrames; ++f) {
+    EXPECT_EQ(shifted[f * core::kMorphHumanFrame], expected[f]);
+    EXPECT_EQ(shifted[(f + 1) * core::kMorphHumanFrame - 1], expected[f]);
+  }
+}
+
 TEST(WbcTeleopRuntime, RunsMorphMimicWithTheSameSessionAndTargetChecks)
 {
   RuntimeFixture fixture("", "teleop_morph");
@@ -838,22 +860,6 @@ TEST(WbcTeleopRuntime, RunsWithAnInitialOffsetModeTransition)
 TEST(WbcTeleopConfig, RejectsAnUnknownModeTransition)
 {
   EXPECT_THROW(RuntimeFixture("    mode_transition: snap\n"), std::runtime_error);
-}
-
-TEST(WbcTeleopRuntime, WarnsWhenEnteredWhileTheRobotMoves)
-{
-  RuntimeFixture fixture;
-  for (auto & v : fixture.data_.sensors.joint_vel) {
-    v = 0.2f;
-  }
-  fixture.data_.sensors.joint_vel[3] = 2.5f;  // a knee mid-step
-  fixture.runtime_->enter();
-  EXPECT_EQ(fixture.tick(), PolicyUpdateResult::TargetReady);
-  testing::internal::CaptureStderr();
-  fixture.runtime_->flush_diagnostics();
-  const auto log = testing::internal::GetCapturedStderr();
-  EXPECT_NE(log.find("entered while the robot moves (fastest joint 2.50 rad/s)"),
-    std::string::npos) << log;
 }
 
 TEST(WbcTeleopRuntime, AppliesEachDeploymentsTargetChecks)

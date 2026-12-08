@@ -28,12 +28,12 @@ OperatorSessionRuntime::OperatorSessionRuntime(
   rclcpp::Node::SharedPtr node, std::string name, std::string on_loss,
   const TeleopSourceInput * source, SharedControlData * data, PolicyRuntimeBase * inner,
   std::function<bool()> inputs_available, std::vector<PositionLimit> position_limits,
-  double startup_seconds, double mode_transition_seconds)
+  double startup_seconds, double mode_transition_seconds, double step_dt)
 : node_(std::move(node)), name_(std::move(name)), on_loss_(std::move(on_loss)),
   source_(source), requests_(&data->requests), inner_(inner),
   inputs_available_(std::move(inputs_available)), position_limits_(std::move(position_limits)),
-  startup_steps_(static_cast<size_t>(std::round(startup_seconds / 0.02))),
-  transition_steps_(static_cast<size_t>(std::round(mode_transition_seconds / 0.02))),
+  startup_steps_(static_cast<size_t>(std::round(startup_seconds / step_dt))),
+  transition_steps_(static_cast<size_t>(std::round(mode_transition_seconds / step_dt))),
   data_(data)
 {
   const size_t n = inner_->controlled_joints().size();
@@ -42,7 +42,7 @@ OperatorSessionRuntime::OperatorSessionRuntime(
   offset_.resize(n);
 }
 
-void OperatorSessionRuntime::start_offset(const std::vector<float> & from, double /*unused*/)
+void OperatorSessionRuntime::start_offset(const std::vector<float> & from)
 {
   for (size_t i = 0; i < offset_.size(); ++i) {
     offset_[i] = from[i] - inner_->target_command().position[i];
@@ -116,11 +116,11 @@ PolicyUpdateResult OperatorSessionRuntime::update(const rclcpp::Duration & perio
     steps_since_flush_.fetch_add(1, std::memory_order_relaxed);
     const bool pose = source_->mode == TeleopSourceMode::Pose;
     if (first_target_) {
-      start_offset(entry_posture_, 0.0);      // entry: from the measured posture
+      start_offset(entry_posture_);      // entry: from the measured posture
       offset_total_ = startup_steps_;
       first_target_ = false;
     } else if (pose != was_pose_) {
-      start_offset(target_.position, 0.0);    // IDLE <-> POSE: from the last target
+      start_offset(target_.position);    // IDLE <-> POSE: from the last target
       offset_total_ = transition_steps_;
     }
     was_pose_ = pose;
