@@ -2,6 +2,10 @@
 Changelog for package ai_sapiens_bringup
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.7.1 (2026-12-08)
+------------------
+* None
+
 0.7.0 (2026-12-07)
 ------------------
 * Started the K1 safety controller on hardware and in MuJoCo. The
