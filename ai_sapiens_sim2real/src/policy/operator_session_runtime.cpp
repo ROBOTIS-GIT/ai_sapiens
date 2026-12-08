@@ -92,6 +92,11 @@ PolicyUpdateResult OperatorSessionRuntime::update(const rclcpp::Duration & perio
     // the same loss, never an abort of the RT loop.
     return request_loss("policy_fault");
   }
+  if (result == PolicyUpdateResult::TargetUnavailable) {
+    // The policy failed or rejected its action: leave on the first one, before its
+    // own budget of consecutive failures damps the robot.
+    return request_loss("policy_fault");
+  }
   if (result == PolicyUpdateResult::TargetReady) {
     steps_since_flush_.fetch_add(1, std::memory_order_relaxed);
     const bool pose = source_->mode == TeleopSourceMode::Pose;

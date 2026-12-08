@@ -47,8 +47,9 @@ namespace ai_sapiens_sim2real
  * entry (A+B+X+Y emergency stop or recalibration ends the state), and the policy's
  * live input must stay available (CycloHumanObservation: three seconds). Either
  * loss requests on_loss (Velocity) once and holds the last target meanwhile. So
- * does an exception of the policy step (the input expiring between the check and
- * the step, a model fault): nothing is thrown into the RT loop.
+ * does a failed policy step (an exception, e.g. the input expiring between the
+ * check and the step, or a rejected action such as a non-finite one): nothing is
+ * thrown into the RT loop and the policy's own failure budget never damps.
  *
  * Entry and the operator's IDLE <-> POSE use the WBC teleop states' initial_offset:
  * the live policy target plus the difference it had to the previous posture (the

@@ -21,6 +21,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -601,6 +602,20 @@ TEST(WbcTeleopRuntime, EndOfTheOperatorSessionRequestsOnLoss)
     EXPECT_NE(fixture.tick(), PolicyUpdateResult::TargetUnavailable);
     EXPECT_FALSE(fixture.data_.requests.action_limit_exceeded);
   }
+  {
+    // A policy step that throws (here a non-finite joint position) hands the robot
+    // to on_loss instead of spending the action-fault budget on Damping.
+    RuntimeFixture fixture;
+    fixture.runtime_->enter();
+    ASSERT_EQ(fixture.tick(), PolicyUpdateResult::TargetReady);
+    fixture.data_.sensors.joint_pos[0] = std::numeric_limits<float>::quiet_NaN();
+    fixture.data_.requests.state_name.clear();
+    for (int i = 0; i < 8; ++i) {
+      EXPECT_EQ(fixture.tick(0.02), PolicyUpdateResult::TargetUnavailable);
+    }
+    EXPECT_EQ(fixture.data_.requests.state_name, "Velocity");
+    EXPECT_FALSE(fixture.data_.requests.action_limit_exceeded);
+  }
   // Tracking loss alone is not an exit (the relay drops POSE to IDLE).
   RuntimeFixture fixture;
   fixture.runtime_->enter();
@@ -1107,6 +1122,9 @@ public:
     if (throws) {
       throw std::runtime_error("Cyclo WBC human tracking unavailable");
     }
+    if (fails) {
+      return ai_sapiens_sim2real::PolicyUpdateResult::TargetUnavailable;
+    }
     command_.position[0] = next_target;
     return ai_sapiens_sim2real::PolicyUpdateResult::TargetReady;
   }
@@ -1116,6 +1134,7 @@ public:
   const std::vector<size_t> & controlled_joints() const override {return joints_;}
 
   bool throws{false};
+  bool fails{false};  // a failed or rejected step, as PolicyRuntime reports it
   float next_target{0.5f};
 
 private:
@@ -1162,6 +1181,18 @@ TEST(OperatorSessionRuntime, APolicyStepExceptionRequestsOnLossInsteadOfThrowing
   f.inner.throws = false;
   EXPECT_EQ(f.session->update(rclcpp::Duration::from_seconds(0.02)),
     ai_sapiens_sim2real::PolicyUpdateResult::TargetUnavailable);
+}
+
+TEST(OperatorSessionRuntime, AFailedPolicyStepRequestsOnLossAtOnce)
+{
+  SessionFixture f;
+  f.session->enter();
+  EXPECT_EQ(f.session->update(rclcpp::Duration::from_seconds(0.02)),
+    ai_sapiens_sim2real::PolicyUpdateResult::TargetReady);
+  f.inner.fails = true;
+  EXPECT_EQ(f.session->update(rclcpp::Duration::from_seconds(0.02)),
+    ai_sapiens_sim2real::PolicyUpdateResult::TargetUnavailable);
+  EXPECT_EQ(f.data.requests.state_name, "Velocity");
 }
 
 TEST(OperatorSessionRuntime, MissingInputRequestsOnLossBeforeThePolicyStep)

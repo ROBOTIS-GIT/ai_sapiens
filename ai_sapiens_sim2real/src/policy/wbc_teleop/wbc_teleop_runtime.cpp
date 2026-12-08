@@ -149,7 +149,9 @@ PolicyUpdateResult WbcTeleopRuntime::update(const rclcpp::Duration & period)
     read_robot_state();
     run_policy(mode);
   } catch (const std::exception &) {
-    return reject("policy_fault", 0, 0.0f);
+    // Invalid input or a model fault (non-finite action): the teleoperation policy
+    // cannot drive the robot; on_loss (Velocity) can, where Damping would drop it.
+    return request_loss_state("policy_fault");
   }
   if (!shape_target(mode)) {
     return PolicyUpdateResult::TargetUnavailable;
