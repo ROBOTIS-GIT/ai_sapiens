@@ -17,12 +17,14 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <rclcpp/rclcpp.hpp>
@@ -69,6 +71,13 @@ public:
   // step copies 32 values, the 20 ms timer publishes.
   void enable_latent(std::unique_ptr<CycloSplitInference> split, const std::string & topic);
 
+  // Report the policy input's largest capture age every five seconds while active
+  // (as the WBC teleop states' "POSE reference age max"); `take_max_ms` runs non-RT.
+  void set_input_age(std::function<float()> take_max_ms)
+  {
+    take_input_age_ms_ = std::move(take_max_ms);
+  }
+
   void reset() override {inner_->reset();}
   void enter() override;
   PolicyUpdateResult update(const rclcpp::Duration & period) override;
@@ -109,6 +118,11 @@ private:
   bool was_pose_{false};
   double step_dt_{0.02};
   SharedControlData * data_;
+
+  std::function<float()> take_input_age_ms_;
+  std::atomic<int> steps_since_flush_{0};
+  int steps_since_log_{0};
+  std::chrono::steady_clock::time_point last_age_log_{};
 
   struct LatentRow
   {

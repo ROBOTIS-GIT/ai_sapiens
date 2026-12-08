@@ -121,6 +121,10 @@ std::vector<float> CycloHumanObservation::compute()
   if (!data_->sensors.is_imu_usable || sample_age >= kTrackingTimeout) {
     throw std::runtime_error("Cyclo WBC human tracking unavailable");
   }
+  const float age_ms = std::chrono::duration<float, std::milli>(sample_age).count();
+  if (age_ms > max_age_ms_.load(std::memory_order_relaxed)) {
+    max_age_ms_.store(age_ms, std::memory_order_relaxed);
+  }
   const auto & sensors = data_->sensors;
   const auto & quat = sensors.orientation;
   if (!quat.coeffs().allFinite() || std::abs(quat.squaredNorm() - 1.0f) > 0.02f) {

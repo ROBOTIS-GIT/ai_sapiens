@@ -113,6 +113,7 @@ PolicyUpdateResult OperatorSessionRuntime::update(const rclcpp::Duration & perio
     return request_loss("policy_fault");
   }
   if (result == PolicyUpdateResult::TargetReady) {
+    steps_since_flush_.fetch_add(1, std::memory_order_relaxed);
     const bool pose = source_->mode == TeleopSourceMode::Pose;
     if (first_target_) {
       start_offset(entry_posture_, 0.0);      // entry: from the measured posture
@@ -173,6 +174,14 @@ void OperatorSessionRuntime::flush_diagnostics()
       std::copy(row.token.begin(), row.token.end(), latent_msg_.token.begin());
       latent_publisher_->publish(latent_msg_);
     }
+  }
+  steps_since_log_ += steps_since_flush_.exchange(0, std::memory_order_acq_rel);
+  const auto now = std::chrono::steady_clock::now();
+  if (take_input_age_ms_ && steps_since_log_ > 0 && now - last_age_log_ > std::chrono::seconds(5)) {
+    last_age_log_ = now;
+    steps_since_log_ = 0;
+    RCLCPP_INFO(node_->get_logger(), "[OperatorSessionRuntime] %s input age max %.0f ms",
+      name_.c_str(), static_cast<double>(take_input_age_ms_()));
   }
   if (const char * loss = pending_loss_.exchange(nullptr, std::memory_order_acq_rel)) {
     RCLCPP_WARN(node_->get_logger(), "[OperatorSessionRuntime] %s ended: reason=%s -> %s",
