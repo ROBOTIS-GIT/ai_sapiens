@@ -53,7 +53,7 @@ teleop_input:
   plugin: ai_sapiens_sim2real/RadiomasterPocketTeleopInputPlugin
   config: teleop/radiomaster_pocket.yaml
   vel_command_timeout: 0.2
-  timeout: 5.0
+  timeout: 300.0
 
 teleop_conditions:
   DampingRequested:
