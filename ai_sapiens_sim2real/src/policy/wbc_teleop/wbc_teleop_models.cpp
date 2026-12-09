@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -44,6 +45,10 @@ std::string single_input(const OnnxInference & model, int64_t size, const std::s
  *   IDLE: robot-branch idle encoder. POSE: SMPL encoder on the reference, heading fixed
  *   per POSE epoch. Decoder on the token and the 750-value history.
  */
+// model_step_56000_encoder.onnx of the pruned_v1 export (SHA-256).
+constexpr char kMatMulMaskEncoder[] =
+  "0253d60ad13e9e19fe8ce47ab9256cdb1bf1b1e2011231b6568ef3a8bbbaf971";
+
 class SonicModel : public WbcTeleopModel
 {
 public:
@@ -59,12 +64,17 @@ public:
     description_ = "sonic step " + std::to_string(contract_.checkpoint_step) + " (" +
       behavior.model_dir.string() + ")";
 
-    // TensorRT 11.4.1 builds an engine for this encoder and then crashes the process in
-    // createExecutionContext (K1 Orin, 2026-12-09; the 1590x1590 wrist-mask MatMul of the
-    // pruned export). No fallback can catch a SIGSEGV, so the encoder stays on CPU until
-    // the export applies the mask as a Mul; the decoder follows the options.
+    // TensorRT 11.4.1 builds an engine for the first pruned encoder and then crashes the
+    // process in createExecutionContext (K1 Orin, 2026-12-09; its 1590x1590 wrist-mask
+    // MatMul). No fallback can catch a SIGSEGV, so that file stays on CPU. The export with
+    // the mask as a Mul (same outputs) follows the options, as the decoder does.
     InferenceOptions encoder_options = inference;
-    encoder_options.device = "cpu";
+    if (inference.device != "cpu" && file_sha256(contract_.encoder_path) == kMatMulMaskEncoder) {
+      std::cerr << "[SonicModel] " << contract_.encoder_path.filename().string()
+                << " is the MatMul-mask export, which crashes TensorRT; encoder on CPU"
+                << std::endl;
+      encoder_options.device = "cpu";
+    }
     encoder_ = std::make_unique<OnnxInference>(
       contract_.encoder_path.string(), encoder_options);
     decoder_ = std::make_unique<OnnxInference>(contract_.decoder_path.string(), inference);
