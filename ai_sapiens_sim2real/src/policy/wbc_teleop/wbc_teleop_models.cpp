@@ -59,7 +59,14 @@ public:
     description_ = "sonic step " + std::to_string(contract_.checkpoint_step) + " (" +
       behavior.model_dir.string() + ")";
 
-    encoder_ = std::make_unique<OnnxInference>(contract_.encoder_path.string(), inference);
+    // TensorRT 11.4.1 builds an engine for this encoder and then crashes the process in
+    // createExecutionContext (K1 Orin, 2026-12-09; the 1590x1590 wrist-mask MatMul of the
+    // pruned export). No fallback can catch a SIGSEGV, so the encoder stays on CPU until
+    // the export applies the mask as a Mul; the decoder follows the options.
+    InferenceOptions encoder_options = inference;
+    encoder_options.device = "cpu";
+    encoder_ = std::make_unique<OnnxInference>(
+      contract_.encoder_path.string(), encoder_options);
     decoder_ = std::make_unique<OnnxInference>(contract_.decoder_path.string(), inference);
     encoder_input_name_ = single_input(*encoder_, kSonicEncoderInput,
         contract_.encoder_path.string());
