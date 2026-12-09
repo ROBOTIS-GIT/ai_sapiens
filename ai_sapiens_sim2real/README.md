@@ -234,11 +234,26 @@ After hardware, controllers, inputs, and policies have been verified:
 ros2 launch ai_sapiens_sim2real ai_sapiens_sim2real.launch.py robot:=k1
 ```
 
+### Inference device
+
+With the default `device:=gpu`, each policy runs a TensorRT FP32 engine and
+falls back to ONNX Runtime on CPU if the GPU is unavailable or fails. The node
+logs the active device per policy. `device:=cpu` uses ONNX Runtime only.
+
+The first start after adding or changing a policy builds its engine, which
+takes a few seconds per policy on K1. Engines are cached under
+`~/.cache/ai_sapiens_sim2real/tensorrt`, kept in a Docker volume.
+
+The arm64 image installs TensorRT 11.4 for L4T R39.2. Build with
+`--build-arg INSTALL_JETSON_TENSORRT=0` for a CPU-only image.
+
 Useful launch arguments include:
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `robot` | `k1` | Selects `config/<robot>_config.yaml`. |
+| `device` | `gpu` | Prefer TensorRT FP32 or select ONNX Runtime with `device:=cpu`. |
+| `gpu_wakeup` | `true` | Wake the GPU ahead of each policy step to avoid its wake-up latency. |
 | `imu_topic` | `/imu_sensor_broadcaster/imu` | Required IMU input. |
 | `joint_states_topic` | `/joint_states` | Required joint feedback. |
 | `control_rate` | `1000.0` | Command loop rate in Hz. |

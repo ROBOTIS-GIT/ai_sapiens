@@ -292,6 +292,10 @@ bool PolicyRuntime::advance_policy_tick(const rclcpp::Duration & period)
   // Accumulate measured control periods and run the policy at configured step_dt.
   accumulated_period_ += period.seconds();
   if (accumulated_period_ < step_dt_) {
+    // Let the GPU backend wake the device one control period before the next policy step.
+    if (accumulated_period_ + period.seconds() >= step_dt_) {
+      inference_->prepare();
+    }
     return false;
   }
 
@@ -502,9 +506,23 @@ void PolicyRuntime::log_loading() const
     model_path_.c_str());
 }
 
+// Sim2RealNode declares these parameters. Nodes without them (tests) run the control
+// thread without realtime priority, so the workers keep normal scheduling too.
+InferenceOptions PolicyRuntime::inference_options() const
+{
+  InferenceOptions options;
+  node_->get_parameter_or("device", options.device, options.device);
+  node_->get_parameter_or("gpu_wakeup", options.gpu_wakeup, options.gpu_wakeup);
+  int control_priority = 0;
+  node_->get_parameter_or("thread_priority", control_priority, 0);
+  // Helper threads serve the control thread, so they run just below it.
+  options.worker_priority = std::max(control_priority - 1, 0);
+  return options;
+}
+
 void PolicyRuntime::load_onnx_model()
 {
-  inference_ = std::make_unique<OnnxInference>(model_path_);
+  inference_ = std::make_unique<OnnxInference>(model_path_, inference_options());
   const auto & input_names = inference_->get_input_names();
   if (input_names.size() != 1) {
     throw std::runtime_error(

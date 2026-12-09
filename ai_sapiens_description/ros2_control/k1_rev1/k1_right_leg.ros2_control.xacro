@@ -104,6 +104,7 @@
         <param name="Operating Mode">6</param>
         <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
+        <command_interface name="Goal Torque"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
         <command_interface name="MIT D Gain"/>
@@ -125,6 +126,7 @@
         <param name="Operating Mode">6</param>
         <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
+        <command_interface name="Goal Torque"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
         <command_interface name="MIT D Gain"/>
@@ -146,6 +148,7 @@
         <param name="Operating Mode">6</param>
         <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
+        <command_interface name="Goal Torque"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
         <command_interface name="MIT D Gain"/>
@@ -167,6 +170,7 @@
         <param name="Operating Mode">6</param>
         <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
+        <command_interface name="Goal Torque"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
         <command_interface name="MIT D Gain"/>
@@ -188,6 +192,7 @@
         <param name="Operating Mode">6</param>
         <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
+        <command_interface name="Goal Torque"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
         <command_interface name="MIT D Gain"/>
@@ -209,6 +214,7 @@
         <param name="Operating Mode">6</param>
         <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
+        <command_interface name="Goal Torque"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
         <command_interface name="MIT D Gain"/>
@@ -230,6 +236,7 @@
         <param name="Operating Mode">6</param>
         <param name="Homing Offset">0</param>
         <command_interface name="Goal Position"/>
+        <command_interface name="Goal Torque"/>
         <command_interface name="Current Offset"/>
         <command_interface name="MIT P Gain"/>
         <command_interface name="MIT D Gain"/>

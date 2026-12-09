@@ -45,6 +45,14 @@ def generate_launch_description():
     # ==========================================================================
     args = [
         DeclareLaunchArgument(
+            'device', default_value='gpu', choices=['cpu', 'gpu'],
+            description='Preferred policy inference device (GPU falls back to CPU)'
+        ),
+        DeclareLaunchArgument(
+            'gpu_wakeup', default_value='true', choices=['true', 'false'],
+            description='Wake the GPU ahead of each policy step'
+        ),
+        DeclareLaunchArgument(
             'robot',
             default_value='k1',
             description='Robot config name; resolves to config/<robot>_config.yaml by default'
@@ -156,6 +164,8 @@ def generate_launch_description():
         output='screen',
         parameters=[{
             'config_path': default_config,
+            'device': LaunchConfiguration('device'),
+            'gpu_wakeup': LaunchConfiguration('gpu_wakeup'),
             'imu_topic': LaunchConfiguration('imu_topic'),
             'joint_states_topic': LaunchConfiguration('joint_states_topic'),
             'thread_priority': LaunchConfiguration('thread_priority'),

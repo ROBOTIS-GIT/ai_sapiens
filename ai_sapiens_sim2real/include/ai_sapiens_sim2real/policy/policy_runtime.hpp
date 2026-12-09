@@ -46,6 +46,7 @@ namespace ai_sapiens_sim2real
 {
 
 class OnnxInference;
+struct InferenceOptions;
 class ActionFaultRecorder;
 class PolicyDiagnostics;
 
@@ -127,6 +128,7 @@ private:
     const std::vector<std::string> & controller_joint_names);
   void log_joint_coverage(const std::vector<std::string> & controller_joint_names) const;
   void log_loading() const;
+  InferenceOptions inference_options() const;
   void load_onnx_model();
   size_t create_observation_manager(
     const Sim2RealConfig & sim2real_config,
