@@ -22,6 +22,7 @@
 #include <exception>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "controller_interface/helpers.hpp"
@@ -98,17 +99,24 @@ controller_interface::CallbackReturn AiSapiensJointGroupImpedanceController::on_
 
 void AiSapiensJointGroupImpedanceController::initialize_command_storage(size_t joint_count)
 {
-  invalid_command_.valid = false;
-  invalid_command_.positions.resize(joint_count);
-  invalid_command_.feedforward.resize(joint_count);
-  invalid_command_.kp.resize(joint_count);
-  invalid_command_.kd.resize(joint_count);
-  rt_command_.initRT(invalid_command_);
+  std::lock_guard<std::mutex> guard(pending_mutex_);
+  pending_command_.positions.resize(joint_count);
+  pending_command_.feedforward.resize(joint_count);
+  pending_command_.kp.resize(joint_count);
+  pending_command_.kd.resize(joint_count);
+  pending_command_.valid = false;
+  active_command_ = pending_command_;
+  pending_updated_ = false;
 }
 
 void AiSapiensJointGroupImpedanceController::reset_command()
 {
-  rt_command_.writeFromNonRT(invalid_command_);
+  std::lock_guard<std::mutex> guard(pending_mutex_);
+  // Lifecycle transitions run outside active updates. Invalidate both slots so a
+  // busy callback on the first update cannot replay the previous activation.
+  active_command_.valid = false;
+  pending_command_.valid = false;
+  pending_updated_ = false;
 }
 
 controller_interface::CallbackReturn AiSapiensJointGroupImpedanceController::on_configure(
@@ -147,13 +155,13 @@ controller_interface::CallbackReturn AiSapiensJointGroupImpedanceController::on_
         return;
       }
 
-      Command command;
-      command.valid = true;
-      command.positions = msg->positions;
-      command.feedforward = msg->feedforward;
-      command.kp = msg->kp;
-      command.kd = msg->kd;
-      rt_command_.writeFromNonRT(command);
+      std::lock_guard<std::mutex> guard(pending_mutex_);
+      pending_command_.positions = msg->positions;
+      pending_command_.feedforward = msg->feedforward;
+      pending_command_.kp = msg->kp;
+      pending_command_.kd = msg->kd;
+      pending_command_.valid = true;
+      pending_updated_ = true;
     });
 
   RCLCPP_INFO(get_node()->get_logger(), "Configured for %zu joints.", num_dof);
@@ -213,12 +221,18 @@ controller_interface::return_type AiSapiensJointGroupImpedanceController::update
   [[maybe_unused]] const rclcpp::Time & time,
   [[maybe_unused]] const rclcpp::Duration & period)
 {
-  const Command * command = rt_command_.readFromRT();
-  if (!command->valid) {
+  {
+    std::unique_lock<std::mutex> guard(pending_mutex_, std::try_to_lock);
+    if (guard.owns_lock() && pending_updated_) {
+      std::swap(active_command_, pending_command_);
+      pending_updated_ = false;
+    }
+  }
+  if (!active_command_.valid) {
     return controller_interface::return_type::OK;
   }
 
-  apply_command(*command);
+  apply_command(active_command_);
   return controller_interface::return_type::OK;
 }
 

@@ -1,10 +1,7 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
   <xacro:macro name="k1_imu_system" params="use_mock_hardware:=^|false mock_sensor_commands:=^|false">
-    <ros2_control name="k1_imu" type="system" is_async="true">
-      <properties>
-        <async scheduling_policy="synchronized" print_warnings="false"/>
-      </properties>
+    <ros2_control name="k1_imu" type="system" is_async="false" rw_rate="1000">
       <hardware>
         <xacro:if value="${use_mock_hardware}">
           <plugin>mock_components/GenericSystem</plugin>
@@ -16,6 +13,9 @@
           <param name="port_name">e2d2udp:192.168.200.200:5005</param>
           <param name="baud_rate">6000000</param>
           <param name="error_timeout_ms">500</param>
+          <param name="optimized_sync_read_rx_timeout_us">800</param>
+          <param name="optimized_sync_read_period_us">1000</param>
+          <param name="optimized_read_only">true</param>
           <param name="dynamixel_model_folder">/param/dxl_model</param>
           <param name="number_of_joints">0</param>
           <param name="number_of_transmissions">0</param>

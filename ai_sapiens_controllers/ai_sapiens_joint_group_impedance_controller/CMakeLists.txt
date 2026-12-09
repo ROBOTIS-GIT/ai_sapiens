@@ -13,7 +13,6 @@ find_package(hardware_interface REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
-find_package(realtime_tools REQUIRED)
 
 add_library(${PROJECT_NAME} SHARED
   src/ai_sapiens_joint_group_impedance_controller.cpp
@@ -35,7 +34,6 @@ ament_target_dependencies(${PROJECT_NAME}
   pluginlib
   rclcpp
   rclcpp_lifecycle
-  realtime_tools
   hardware_interface
 )
 
@@ -86,7 +84,6 @@ ament_export_dependencies(
   pluginlib
   rclcpp
   rclcpp_lifecycle
-  realtime_tools
   hardware_interface
   generate_parameter_library
 )

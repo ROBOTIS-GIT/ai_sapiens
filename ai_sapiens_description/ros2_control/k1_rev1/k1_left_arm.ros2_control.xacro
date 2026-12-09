@@ -1,10 +1,7 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
   <xacro:macro name="k1_left_arm_system" params="use_mock_hardware:=^|false mock_sensor_commands:=^|false">
-    <ros2_control name="k1_left_arm" type="system" is_async="true">
-      <properties>
-        <async scheduling_policy="synchronized" print_warnings="false"/>
-      </properties>
+    <ros2_control name="k1_left_arm" type="system" is_async="false" rw_rate="1000">
       <hardware>
         <xacro:if value="${use_mock_hardware}">
           <plugin>mock_components/GenericSystem</plugin>

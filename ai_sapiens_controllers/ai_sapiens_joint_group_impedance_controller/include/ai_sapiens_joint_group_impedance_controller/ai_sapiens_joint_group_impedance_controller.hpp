@@ -22,6 +22,7 @@
 
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -32,7 +33,6 @@
 #include "controller_interface/controller_interface.hpp"
 #include "hardware_interface/loaned_command_interface.hpp"
 #include "rclcpp/rclcpp.hpp"
-#include "realtime_tools/realtime_buffer.hpp"
 
 namespace ai_sapiens_joint_group_impedance_controller
 {
@@ -70,8 +70,10 @@ private:
   void reset_command();
   bool apply_command(const Command & command);
 
-  realtime_tools::RealtimeBuffer<Command> rt_command_;
-  Command invalid_command_;
+  std::mutex pending_mutex_;
+  Command pending_command_;
+  bool pending_updated_{false};
+  Command active_command_;
   rclcpp::Subscription<JointCommandMsg>::SharedPtr joint_command_sub_;
   std::shared_ptr<ParamListener> param_listener_;
   Params params_;
