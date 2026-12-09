@@ -1247,6 +1247,21 @@ TEST(WbcTeleopMotion, ConfigNeedsASonicModelAndNoOperatorDevice)
   EXPECT_THROW(ai_sapiens_sim2real::RootConfig{path}, std::exception);
 }
 
+TEST(WbcTeleopMotion, ExitAfterMotionRequestsOnLossWhenTheMotionEnds)
+{
+  RuntimeFixture fixture(
+    std::string(kMotionState) + "    exit_after_motion: true\n", "teleop_motion");
+  fixture.runtime_->enter();
+  EXPECT_EQ(fixture.tick(0.02), PolicyUpdateResult::TargetReady);  // IDLE: waits, no exit
+  fixture.push_motion("walk#1", 2);
+  for (int i = 0; i < 4; ++i) {  // frames 0 and 1, then held for reference_timeout (0.04 s)
+    EXPECT_EQ(fixture.tick(0.02), PolicyUpdateResult::TargetReady) << i;
+  }
+  EXPECT_TRUE(fixture.data_.requests.state_name.empty());
+  EXPECT_EQ(fixture.tick(0.02), PolicyUpdateResult::TargetUnavailable);
+  EXPECT_EQ(fixture.data_.requests.state_name, "Velocity");
+}
+
 TEST(WbcTeleopMotion, PlaysAMotionThatStartsAfterEntryThroughTheRobotEncoder)
 {
   RuntimeFixture fixture(kMotionState, "teleop_motion");

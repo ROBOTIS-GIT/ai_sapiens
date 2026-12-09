@@ -345,6 +345,7 @@ state_behaviors:
     optional: true
     reference_topic: /motion_mamba/reference
     reference_timeout: 0.3         # the last received frame holds this long
+    exit_after_motion: true        # a finished motion -> on_loss (Velocity), not the stand
     ramp_seconds: 1.5
     startup: initial_offset        # as teleop_gear_sonic
     startup_seconds: 3.0

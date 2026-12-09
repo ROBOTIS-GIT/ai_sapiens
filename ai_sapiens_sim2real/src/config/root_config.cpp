@@ -462,6 +462,11 @@ WbcTeleopBehavior RootConfig::read_wbc_teleop_behavior(
     behavior_node, "mode_transition_seconds", behavior.mode_transition_seconds, path);
   behavior.reference_timeout =
     read_optional_positive(behavior_node, "reference_timeout", behavior.reference_timeout, path);
+  behavior.exit_after_motion =
+    behavior_node["exit_after_motion"] && behavior_node["exit_after_motion"].as<bool>();
+  if (behavior.exit_after_motion && behavior.input != "motion") {
+    throw std::runtime_error(path + ".exit_after_motion needs input: motion");
+  }
   behavior.slew_rates = behavior_node["slew_rates"] ?
     behavior_node["slew_rates"].as<std::vector<double>>() : kWbcTeleopSlewRates;
   if (behavior.slew_rates.size() != kWbcTeleopSlewRates.size() ||

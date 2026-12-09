@@ -64,6 +64,10 @@ struct WbcTeleopBehavior
   double reference_timeout{0.2};       // POSE needs a reference this fresh, else IDLE;
                                        // LATENT holds the last token this long,
                                        // MOTION the last received frame
+  // input: motion. true: a motion that ends (or whose generator stalls) requests
+  // on_loss instead of returning to the model's stand; the state is entered again
+  // for the next motion.
+  bool exit_after_motion{false};
   // Per-joint target slew limit in K1 order (K1_WBC_ACTIVE_TARGET_SLEW_RATES_RAD_S),
   // applied when enforce_slew_limits (K1_WBC_ENFORCE_ACTIVE_TARGET_SLEW_LIMITS).
   std::vector<double> slew_rates;

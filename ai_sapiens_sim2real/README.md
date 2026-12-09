@@ -399,7 +399,7 @@ robot on the VLA's plan through network jitter.
 
 #### Motion interface (SONIC models)
 
-An `input: motion` state (K1: `MimicMotionGearSonic`, not on the RC selector yet)
+An `input: motion` state (K1: `MimicMotionGearSonic`, RC selector 206)
 plays a generated robot motion through the SONIC robot encoder (the branch the
 IDLE stand uses), for example from the Motion Mamba generator
 (`motion_mamba_gen`, a container on a GPU host that publishes with
@@ -417,8 +417,9 @@ received before entry), one frame per policy step, with the motion's heading
 turned onto the robot's at its start. The encoder sees the frame for now and
 nine more 0.1 s apart, so windows must arrive ahead of playback; the last
 received frame holds for `reference_timeout`, then the motion is over (or its
-generator stalled: it is not resumed) and the robot returns to the stand. A new
-motion replaces a running one. MOTION <-> IDLE switches blend over
+generator stalled: it is not resumed) and the robot returns to the stand, or,
+with `exit_after_motion: true` (K1), the state requests `on_loss` (Velocity) and
+has to be entered again for the next motion. A new motion replaces a running one. MOTION <-> IDLE switches blend over
 `mode_transition_seconds`; ramp, entry transition, joint range, effort checks
 and the tilt failsafe are the same as for the operator states.
 

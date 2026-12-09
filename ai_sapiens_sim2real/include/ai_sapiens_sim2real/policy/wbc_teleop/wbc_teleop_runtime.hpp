@@ -114,6 +114,7 @@ private:
   const MotionReferenceInput * motion_{nullptr};  // input: motion only
   uint64_t motion_key_{0};                  // the motion being played, or last seen
   bool motion_active_{false};
+  bool motion_ended_{false};                // this step: it finished or stalled
   size_t motion_frame_{0};                  // its frame for this policy step
   size_t motion_starved_steps_{0};          // steps held on its last received frame
   std::array<float, wbc_teleop::kMotionWindowValues> motion_window_{};

@@ -129,7 +129,7 @@ void WbcTeleopRuntime::enter()
     pending_latent_entry_log_.store(true, std::memory_order_release);
   }
   // A motion received before entry is not played: only one that starts afterwards.
-  motion_active_ = false;
+  motion_active_ = motion_ended_ = false;
   motion_key_ = motion_ != nullptr ? motion_->motion_key : 0U;
   read_robot_state();
   last_target_ = robot_.q;  // slew limiting starts from the measured posture
@@ -158,6 +158,10 @@ PolicyUpdateResult WbcTeleopRuntime::update(const rclcpp::Duration & period)
   accumulated_ = std::fmod(accumulated_, behavior_.policy_dt);
 
   const auto mode = select_mode();
+  if (motion_ended_ && behavior_.exit_after_motion) {
+    // The last target (the motion's last frame) holds until on_loss takes over.
+    return request_loss_state("motion_ended");
+  }
   try {
     read_robot_state();
     run_policy(mode);
@@ -229,6 +233,7 @@ WbcTeleopRuntime::ReferenceMode WbcTeleopRuntime::select_motion_mode()
     behavior_.reference_timeout)
   {
     motion_active_ = false;  // finished, or its generator stalled: not resumed
+    motion_ended_ = true;
     return ReferenceMode::Idle;
   }
   return ReferenceMode::Motion;
