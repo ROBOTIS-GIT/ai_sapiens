@@ -50,6 +50,9 @@ public:
   const std::string & checkpoint() const {return checkpoint_;}
 
 private:
+  std::vector<float> run_split(
+    OnnxInference & encoder, OnnxInference & decoder, const std::vector<float> & x);
+
   OnnxInference encoder_, decoder_;
   std::string encoder_input_, latent_input_, history_input_, checkpoint_;
   std::unordered_map<std::string, std::vector<float>> encoder_obs_, decoder_obs_;

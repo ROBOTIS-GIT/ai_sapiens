@@ -53,8 +53,14 @@ CycloSplitInference::CycloSplitInference(
   checkpoint_ = wbc_teleop::file_sha256(encoder).substr(0, 16) + "@cyclo_bfm";
 
   // Same actions as the packed export, on random observations (the decoder's
-  // normalization included), before any RT step uses the split.
-  OnnxInference reference(packed.string(), options);
+  // normalization included), before any RT step uses the split. This is a check of
+  // the files, so it runs on CPU: TensorRT builds each graph on its own and rounds
+  // differently by more than the tolerance. What the active device adds is reported.
+  InferenceOptions cpu = options;
+  cpu.device = "cpu";
+  OnnxInference reference(packed.string(), cpu);
+  OnnxInference cpu_encoder(encoder.string(), cpu), cpu_decoder(decoder.string(), cpu);
+  float device_error = 0.0f;
   std::mt19937 rng(7);
   std::normal_distribution<float> noise(0.0f, 0.3f);
   std::unordered_map<std::string, std::vector<float>> obs{
@@ -63,32 +69,43 @@ CycloSplitInference::CycloSplitInference(
     for (auto & v : obs.begin()->second) {
       v = noise(rng);
     }
-    auto split_obs = std::unordered_map<std::string, std::vector<float>>{
-      {encoder_input_, obs.begin()->second}};
     const auto a = reference.run(obs);
-    const auto b = run(split_obs);
+    const auto b = run_split(cpu_encoder, cpu_decoder, obs.begin()->second);
+    const auto live = run_split(encoder_, decoder_, obs.begin()->second);
     for (size_t j = 0; j < a.size(); ++j) {
       if (!(std::abs(a[j] - b[j]) <= 1e-4f)) {
         throw std::runtime_error(encoder.parent_path().string() +
                 ": split encoder/decoder differ from the exported policy");
       }
+      device_error = std::max(device_error, std::abs(a[j] - live[j]));
     }
+  }
+  std::cout << "[CycloSplitInference] split on the active device differs from the CPU "
+            << "export by at most " << device_error << " (raw action)" << std::endl;
+  if (!(device_error <= 0.1f)) {
+    throw std::runtime_error(encoder.parent_path().string() +
+            ": the split on the active inference device does not reproduce the export");
   }
 }
 
 std::vector<float> CycloSplitInference::run(
   std::unordered_map<std::string, std::vector<float>> & obs)
 {
-  const auto & x = obs.begin()->second;  // the policy's single input (observations)
+  return run_split(encoder_, decoder_, obs.begin()->second);  // the policy's single input
+}
+
+std::vector<float> CycloSplitInference::run_split(
+  OnnxInference & encoder, OnnxInference & decoder, const std::vector<float> & x)
+{
   std::copy(x.begin(), x.end(), encoder_obs_.at(encoder_input_).begin());
-  const auto z = encoder_.run(encoder_obs_);
+  const auto z = encoder.run(encoder_obs_);
   if (z.size() != kLatent) {
     throw std::runtime_error("Cyclo-BFM encoder returned a wrong latent size");
   }
   std::copy(z.begin(), z.end(), latent_.begin());
   std::copy(z.begin(), z.end(), decoder_obs_.at(latent_input_).begin());
   std::copy_n(x.begin(), kHistory, decoder_obs_.at(history_input_).begin());
-  return decoder_.run(decoder_obs_);
+  return decoder.run(decoder_obs_);
 }
 
 }  // namespace ai_sapiens_sim2real
