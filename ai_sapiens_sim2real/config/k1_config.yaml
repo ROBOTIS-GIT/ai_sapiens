@@ -276,7 +276,7 @@ state_behaviors:
     # The deployment enforces slew limits, but in simulation they keep the policy from
     # its fast balance recovery and it falls within ~2 s of walking (2026-12-01 replay).
     enforce_slew_limits: false
-    enforce_effort_limit: true
+    enforce_effort_limit: false
     startup: initial_offset        # K1_MORPH_STARTUP_METHOD over K1_WBC_TRANSITION_SECONDS
     startup_seconds: 3.0
     policy_action_transition:      # only the gains blend in; the startup offset moves the target

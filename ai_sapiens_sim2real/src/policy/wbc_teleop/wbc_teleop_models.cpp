@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -45,6 +46,10 @@ std::string single_input(const OnnxInference & model, int64_t size, const std::s
  *   per POSE epoch. MOTION: robot encoder on a generated robot motion, heading fixed
  *   per MOTION epoch. Decoder on the token and the 750-value history.
  */
+// model_step_56000_encoder.onnx of the pruned_v1 export (SHA-256).
+constexpr char kMatMulMaskEncoder[] =
+  "0253d60ad13e9e19fe8ce47ab9256cdb1bf1b1e2011231b6568ef3a8bbbaf971";
+
 class SonicModel : public WbcTeleopModel
 {
 public:
@@ -60,7 +65,19 @@ public:
     description_ = "sonic step " + std::to_string(contract_.checkpoint_step) + " (" +
       behavior.model_dir.string() + ")";
 
-    encoder_ = std::make_unique<OnnxInference>(contract_.encoder_path.string(), inference);
+    // TensorRT 11.4.1 builds an engine for the first pruned encoder and then crashes the
+    // process in createExecutionContext (K1 Orin, 2026-12-09; its 1590x1590 wrist-mask
+    // MatMul). No fallback can catch a SIGSEGV, so that file stays on CPU. The export with
+    // the mask as a Mul (same outputs) follows the options, as the decoder does.
+    InferenceOptions encoder_options = inference;
+    if (inference.device != "cpu" && file_sha256(contract_.encoder_path) == kMatMulMaskEncoder) {
+      std::cerr << "[SonicModel] " << contract_.encoder_path.filename().string()
+                << " is the MatMul-mask export, which crashes TensorRT; encoder on CPU"
+                << std::endl;
+      encoder_options.device = "cpu";
+    }
+    encoder_ = std::make_unique<OnnxInference>(
+      contract_.encoder_path.string(), encoder_options);
     decoder_ = std::make_unique<OnnxInference>(contract_.decoder_path.string(), inference);
     encoder_input_name_ = single_input(*encoder_, kSonicEncoderInput,
         contract_.encoder_path.string());
@@ -230,7 +247,7 @@ public:
     std::vector<float> raw;
     latent_valid_ = false;
     if (mode == ReferenceMode::Pose && encoder_) {
-      raw = run_split(obs_.at(input_name_).data());
+      raw = run_split(*encoder_, *decoder_, obs_.at(input_name_).data());
     } else {
       raw = session_->run(obs_);
     }
@@ -295,21 +312,39 @@ private:
     }
     core_.reset();
     core_.build_input(stand, ReferenceMode::Pose, window.data(), obs_.at(input_name_).data());
-    const auto packed = session_->run(obs_);
-    const auto split = run_split(obs_.at(input_name_).data());
+    // A check of the files, so on CPU: TensorRT builds each graph on its own and rounds
+    // differently by more than the tolerance. What the active device adds is reported.
+    InferenceOptions cpu = inference;
+    cpu.device = "cpu";
+    OnnxInference cpu_packed(contract_.model_path.string(), cpu);
+    OnnxInference cpu_encoder(enc.string(), cpu), cpu_decoder(dec.string(), cpu);
+    const float * input = obs_.at(input_name_).data();
+    const auto packed = cpu_packed.run(obs_);
+    const auto split = run_split(cpu_encoder, cpu_decoder, input);
+    const auto live = run_split(*encoder_, *decoder_, input);
+    float device_error = 0.0f;
     for (size_t j = 0; j < kMorphActions; ++j) {
       if (!(std::abs(packed[j] - split[j]) <= 1e-4f)) {
         throw std::runtime_error(dir.string() + ": split graphs differ from human_packed.onnx");
       }
+      device_error = std::max(device_error, std::abs(packed[j] - live[j]));
+    }
+    std::cout << "[MorphModel] split on the active device differs from the CPU packed graph "
+              << "by at most " << device_error << " (raw action)" << std::endl;
+    if (!(device_error <= 0.1f)) {
+      throw std::runtime_error(dir.string() +
+              ": the split on the active inference device does not reproduce human_packed.onnx");
     }
     core_.reset();
     latent_valid_ = false;
   }
 
-  std::vector<float> run_split(const float * packed)
+  std::vector<float> run_split(
+    OnnxInference & encoder, OnnxInference & decoder,
+    const float * packed)
   {
     std::copy_n(packed, kMorphPackedInput, enc_obs_.at(enc_input_).begin());
-    const auto z = encoder_->run(enc_obs_);
+    const auto z = encoder.run(enc_obs_);
     if (z.size() != kMorphLatent) {
       throw std::runtime_error("MorphMimic encoder returned a wrong latent size");
     }
@@ -317,7 +352,7 @@ private:
     std::copy(z.begin(), z.end(), dec_obs_.at(latent_input_).begin());
     std::copy_n(packed, kMorphHistory, dec_obs_.at(history_input_).begin());
     latent_valid_ = true;
-    return decoder_->run(dec_obs_);
+    return decoder.run(dec_obs_);
   }
 
   std::unique_ptr<OnnxInference> encoder_, decoder_;
