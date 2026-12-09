@@ -220,7 +220,7 @@ public:
     std::vector<float> raw;
     latent_valid_ = false;
     if (mode == ReferenceMode::Pose && encoder_) {
-      raw = run_split(obs_.at(input_name_).data());
+      raw = run_split(*encoder_, *decoder_, obs_.at(input_name_).data());
     } else {
       raw = session_->run(obs_);
     }
@@ -285,21 +285,39 @@ private:
     }
     core_.reset();
     core_.build_input(stand, ReferenceMode::Pose, window.data(), obs_.at(input_name_).data());
-    const auto packed = session_->run(obs_);
-    const auto split = run_split(obs_.at(input_name_).data());
+    // A check of the files, so on CPU: TensorRT builds each graph on its own and rounds
+    // differently by more than the tolerance. What the active device adds is reported.
+    InferenceOptions cpu = inference;
+    cpu.device = "cpu";
+    OnnxInference cpu_packed(contract_.model_path.string(), cpu);
+    OnnxInference cpu_encoder(enc.string(), cpu), cpu_decoder(dec.string(), cpu);
+    const float * input = obs_.at(input_name_).data();
+    const auto packed = cpu_packed.run(obs_);
+    const auto split = run_split(cpu_encoder, cpu_decoder, input);
+    const auto live = run_split(*encoder_, *decoder_, input);
+    float device_error = 0.0f;
     for (size_t j = 0; j < kMorphActions; ++j) {
       if (!(std::abs(packed[j] - split[j]) <= 1e-4f)) {
         throw std::runtime_error(dir.string() + ": split graphs differ from human_packed.onnx");
       }
+      device_error = std::max(device_error, std::abs(packed[j] - live[j]));
+    }
+    std::cout << "[MorphModel] split on the active device differs from the CPU packed graph "
+              << "by at most " << device_error << " (raw action)" << std::endl;
+    if (!(device_error <= 0.1f)) {
+      throw std::runtime_error(dir.string() +
+              ": the split on the active inference device does not reproduce human_packed.onnx");
     }
     core_.reset();
     latent_valid_ = false;
   }
 
-  std::vector<float> run_split(const float * packed)
+  std::vector<float> run_split(
+    OnnxInference & encoder, OnnxInference & decoder,
+    const float * packed)
   {
     std::copy_n(packed, kMorphPackedInput, enc_obs_.at(enc_input_).begin());
-    const auto z = encoder_->run(enc_obs_);
+    const auto z = encoder.run(enc_obs_);
     if (z.size() != kMorphLatent) {
       throw std::runtime_error("MorphMimic encoder returned a wrong latent size");
     }
@@ -307,7 +325,7 @@ private:
     std::copy(z.begin(), z.end(), dec_obs_.at(latent_input_).begin());
     std::copy_n(packed, kMorphHistory, dec_obs_.at(history_input_).begin());
     latent_valid_ = true;
-    return decoder_->run(dec_obs_);
+    return decoder.run(dec_obs_);
   }
 
   std::unique_ptr<OnnxInference> encoder_, decoder_;
