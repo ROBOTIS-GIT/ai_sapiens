@@ -1,7 +1,9 @@
 """Motion Mamba 2.0 -> AI Sapiens K1 joint reference over ROS 2 (rmw_zenoh, via zenoh-ros2-sdk).
 
 Subscribes  /motion_mamba/prompt     std_msgs/msg/String
-              "<case_id> <task>", e.g. "hiphi_102 frames_468" (a cached benchmark prompt schedule)
+              "<case_id> <task>", e.g. "hiphi_102 frames_468" (a cached benchmark prompt schedule), or
+              free text as JSON: {"prompts": ["wave with the right hand", ...], "windows": 3}
+              (each prompt lasts "windows" x 2.08 s; needs the text encoder, see LLAMA below)
 Publishes   /motion_mamba/reference  trajectory_msgs/msg/JointTrajectory
               One message per generated window (2.08 s), sent as soon as the window is decoded.
               header.frame_id   "<case_id>_<task>#<n>": a new id is a new motion, drop the old buffer
@@ -16,20 +18,27 @@ LOCAL_ROUTER=1 opens a zenoh router in this process (trying the UI without a rob
 
 shortcut: the root pose rides as seven pseudo joints of a standard message, so nothing has to be built
 on the robot yet; give it a message of its own in ai_sapiens_interfaces when the sim2real receiver exists.
-shortcut: prompts are the benchmark's cached text features (no Llama-3-8B here); free text needs the
-LLM2Vec encoder mounted and model.text_encoder wired in.
+Free text needs the LLM2Vec text encoder: Llama-3-8B-Instruct mounted at LLAMA and the two McGill-NLP
+adapters in the Hugging Face cache at HF_HUB (about 14 GB more GPU memory, 30 s more start-up). Without
+them only the cached prompts work. Free-text motions start from benchmark case INITIAL's standing
+history and have no end goal.
+shortcut: free text uses one fixed noise seed, so the same prompts give the same motion.
 """
+import glob
 import http.server
 import importlib
+import inspect
 import json
 import os
 import queue
+import random
 import threading
 import time
 from pathlib import Path
 
 import mujoco
 import numpy as np
+import torch
 from scipy.spatial.transform import Rotation as R, Slerp
 
 from benchmarks import rollout
@@ -43,6 +52,10 @@ from motion_mamba2.model.mujoco_export import MujocoQposConverter
 PATHS = os.environ.get("MM2_PATHS", "/app/paths.env")
 K1_XML = os.environ.get("K1_XML", "/k1_description/mujoco/k1_rev2/k1.xml")
 DOMAIN = os.environ.get("MM2_DOMAIN", "hiphi")
+LLAMA, HF_HUB = os.environ.get("LLAMA", "/llama"), os.environ.get("HF_HUB", "/hub")
+INITIAL, SEED = "hiphi_000", 20261208
+# One motion is at most 3000 frames (60 s) on the receiver: 28 windows of 2.08 s.
+MAX_PROMPTS, MAX_CHARS, MAX_WINDOWS = 8, 200, 28
 # ai_sapiens_interfaces/msg/WbcLatent (selftest.py checks its type hash against the ROS 2 build's).
 WBC_LATENT = "std_msgs/Header header\nuint32 sequence\nstring state\nstring mode\nstring checkpoint\nfloat32[] token\n"
 LOCK = threading.Lock()
@@ -98,13 +111,86 @@ class Generator:
         self.g1 = mujoco.MjModel.from_xml_path(str(Path(values["MM2_SKELETON_PATH"]) / "xml/g1.xml"))
         self.k1 = mujoco.MjModel.from_xml_path(K1_XML)
         self.case_index = {c["case_id"]: i for i, c in enumerate(self.cases)}
+        self.encoder = None
+        if Path(LLAMA, "config.json").exists():
+            from motion_mamba2.model.text_encoder import ExactMotionMamba2TextEncoder
+            adapter = lambda name: glob.glob(f"{HF_HUB}/models--McGill-NLP--LLM2Vec-Meta-Llama-3-8B-Instruct-{name}/snapshots/*")[0]
+            self.encoder = ExactMotionMamba2TextEncoder(
+                base_mirror=LLAMA, mntp_adapter=adapter("mntp"), supervised_adapter=adapter("mntp-supervised"), device="cuda:0")
 
     def parse(self, request):
-        """'<case_id> <task>' -> (case_id, task); ValueError on anything this model has no cache for."""
+        """A request -> (label, one text per window, (case_id, task) or None for free text); ValueError if unusable."""
+        if request.lstrip().startswith("{"):
+            if self.encoder is None:
+                raise ValueError("free text needs the text encoder (LLAMA is not mounted)")
+            try:
+                body = json.loads(request)
+                prompts, windows = [str(p).strip() for p in body["prompts"]], int(body.get("windows", 3))
+            except (KeyError, TypeError) as error:
+                raise ValueError(f"bad free-text request: {error!r}")
+            prompts = [p for p in prompts if p]
+            if not 1 <= len(prompts) <= MAX_PROMPTS or max(map(len, prompts)) > MAX_CHARS or \
+                    windows < 1 or len(prompts) * windows > MAX_WINDOWS:
+                raise ValueError(f"want 1-{MAX_PROMPTS} prompts of at most {MAX_CHARS} characters and at most "
+                                 f"{MAX_WINDOWS} windows in total")
+            return "text", [p for p in prompts for _ in range(windows)], None
         parts = request.split()
         if len(parts) != 2 or parts[0] not in self.case_index or parts[1] not in self.spec["tasks"]:
             raise ValueError(f"unknown request {request!r}: want '<case_id> <task>', tasks {list(self.spec['tasks'])}")
-        return parts[0], parts[1]
+        texts = self.schedule(self.spec, parts[1], self.cases[self.case_index[parts[0]]])[1]
+        return f"{parts[0]}_{parts[1]}", texts, (parts[0], parts[1])
+
+    def run_text(self, texts, on_window):
+        """Like run, for any text: encoded here, no end goal, starting from case INITIAL's history."""
+        model, client, device = self.model, self.client, self.model.device
+        frames = len(texts) * 52
+        text = {s: torch.as_tensor(self.features[s] if s in self.features else self.encoder(s)[0].float().cpu().numpy(),
+                                   dtype=torch.float32, device=device).reshape(1, 1, 4096) for s in set(texts)}
+        history = torch.as_tensor(self.data["initial_physical"][self.case_index[INITIAL]], dtype=torch.float32, device=device)[None]
+        observed = history.new_zeros(1, frames, 414)
+        text_mask = torch.ones(1, 1, dtype=torch.bool, device=device)
+        heading = torch.atan2(history[:, -1, 4], history[:, -1, 3])
+        original, decode, done, started = model._generate_window, decoder_history.decode_committed_window, [], [0]
+        signature = inspect.signature(original)
+
+        def window(*args, **kwargs):  # the rollout takes one text for all windows: swap in each window's own
+            bound = signature.bind(*args, **kwargs)
+            bound.apply_defaults()
+            bound.arguments["text_feat"], bound.arguments["text_pad_mask"] = text[texts[started[0]]], text_mask
+            started[0] += 1
+            return original(*bound.args, **bound.kwargs)
+
+        def per_window(model_, world, previous=None, *, valid_frames=None):
+            explicit, previous = decode(model_, world, previous, valid_frames=valid_frames)
+            geometry = model_.motion_rep.inverse(explicit, is_normalized=True)
+            qpos = np.asarray(self.converter.dict_to_qpos(geometry, device=device, numpy=True)).reshape(-1, 36)
+            if not np.isfinite(qpos).all():
+                raise ValueError("generated window is not finite")
+            on_window(texts[len(done)], qpos)
+            done.append(1)
+            return explicit, previous
+
+        random.seed(SEED)
+        np.random.seed(SEED)
+        torch.manual_seed(SEED)
+        torch.cuda.manual_seed_all(SEED)
+        model._generate_window, decoder_history.decode_committed_window = window, per_window
+        try:
+            with torch.inference_mode():
+                client.reset_memory()
+                valid = torch.ones(1, 24, dtype=torch.bool, device=device)
+                hybrid, _ = model.hybrid.get_hybrid_motion_from_explicit(model.motion_rep.normalize(history), valid.sum(1), valid)
+                client.controller.prime_accepted_history(hybrid, text_feat=text[texts[0]], text_pad_mask=text_mask,
+                                                         first_heading_angle=heading)
+                decoder_history.generate_with_committed_decode(
+                    model, [texts[0]], frames, decoder_prefix=hybrid[:, -52 // model.num_frames_per_token:],
+                    num_denoising_steps=self.inference["denoising_steps"],
+                    pad_mask=torch.ones(1, frames, dtype=torch.bool, device=device), first_heading_angle=heading,
+                    motion_mask=torch.zeros_like(observed), observed_motion=observed,
+                    cfg_weight=(self.inference["cfg_text"], self.inference["cfg_constraint"]), crop_history_length=0,
+                    text_feat=text[texts[0]], text_pad_mask=text_mask, progress_bar=lambda x: x)
+        finally:
+            model._generate_window, decoder_history.decode_committed_window = original, decode
 
     def run(self, case_id, task, on_window):
         """Generate one motion; on_window(text, g1_qpos (frames, 36)) fires as each window is decoded."""
@@ -143,7 +229,7 @@ def start_ui(gen, requests):
     """The page and its three endpoints; prompts join the same queue as the ROS topic's."""
     page = (Path(__file__).parent / "ui.html").read_bytes()
     cases = json.dumps(dict(
-        tasks=list(gen.spec["tasks"]),
+        tasks=list(gen.spec["tasks"]), free=gen.encoder is not None, max_windows=MAX_WINDOWS,
         cases=[dict(id=c["case_id"], texts={t: gen.schedule(gen.spec, t, c)[1] for t in gen.spec["tasks"]})
                for c in gen.cases])).encode()
 
@@ -174,11 +260,11 @@ def start_ui(gen, requests):
         def do_POST(self):
             # JSON only: a form on some other web page cannot post this without a preflight we never grant.
             length = int(self.headers.get("Content-Length") or 0)
-            if self.path != "/api/prompt" or self.headers.get("Content-Type") != "application/json" or length > 1000:
+            if self.path != "/api/prompt" or self.headers.get("Content-Type") != "application/json" or length > 4000:
                 return self.reply(400, b'{"error": "POST /api/prompt with a small JSON body"}')
             try:
                 body = json.loads(self.rfile.read(length))
-                request = f"{body['case']} {body['task']}"
+                request = json.dumps(body) if "prompts" in body else f"{body['case']} {body['task']}"
                 gen.parse(request)
             except (ValueError, KeyError, TypeError) as error:
                 return self.reply(400, json.dumps(dict(error=str(error))).encode())
@@ -206,8 +292,14 @@ def serve(gen, max_requests=None):
         local_router = zenoh.open(conf)  # noqa: F841  kept open for the life of the process
     from zenoh_ros2_sdk import ROS2Publisher, ROS2Subscriber, get_message_class
 
-    pub = ROS2Publisher(topic="/motion_mamba/reference", msg_type="trajectory_msgs/msg/JointTrajectory",
-                        node_name="motion_mamba_gen", **router)
+    while True:  # client mode cannot open without the router: wait for the robot instead of dying
+        try:
+            pub = ROS2Publisher(topic="/motion_mamba/reference", msg_type="trajectory_msgs/msg/JointTrajectory",
+                                node_name="motion_mamba_gen", **router)
+            break
+        except Exception as error:
+            print(f"router not reachable, retrying: {str(error)[:120]}", flush=True)
+            time.sleep(2)
     sub = ROS2Subscriber(topic="/motion_mamba/prompt", msg_type="std_msgs/msg/String",
                          callback=lambda m: requests.put((m.data, "ros")), node_name="motion_mamba_gen", **router)
     # sim2real's per-step token: which state runs and whether it is in IDLE or MOTION.
@@ -226,12 +318,11 @@ def serve(gen, max_requests=None):
         request, source = requests.get()
         served += 1
         try:
-            case_id, task = gen.parse(request)
+            label, texts, cached = gen.parse(request)
         except ValueError as error:
             print(error, flush=True)
             continue
-        stream, name, clock = K1Stream(gen.g1, gen.k1), f"{case_id}_{task}#{served}", [time.time()]
-        texts = gen.schedule(gen.spec, task, gen.cases[gen.case_index[case_id]])[1]
+        stream, name, clock = K1Stream(gen.g1, gen.k1), f"{label}#{served}", [time.time()]
         motion = dict(id=name, source=source, texts=texts, requested=clock[0], windows=[], error=None, done=False)
         update(status="generating", motion=motion)
 
@@ -250,7 +341,7 @@ def serve(gen, max_requests=None):
             clock[0] = now
 
         try:
-            gen.run(case_id, task, publish)
+            gen.run(*cached, publish) if cached else gen.run_text(texts, publish)
         except Exception as error:  # keep serving: one bad rollout must not take the service down
             print(f"{name} failed: {error!r}", flush=True)
             motion["error"] = repr(error)

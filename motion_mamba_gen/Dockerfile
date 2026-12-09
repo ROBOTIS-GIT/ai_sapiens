@@ -11,6 +11,8 @@ RUN git clone https://github.com/AIGeeksGroup/MotionMamba2.0 /opt/MotionMamba2.0
     && pip install --no-cache-dir -e . vector-quantize-pytorch==1.27.15 mujoco==4.1.0 zenoh-ros2-sdk \
     && mkdir -p motion_mamba2/model/assets \
     && ln -s /assets/viewer_assets/skeletons motion_mamba2/model/assets/skeletons
+# The LLM2Vec text encoder for free-text prompts (its weights are mounted, see docker-compose.yml).
+RUN pip install --no-cache-dir transformers==5.8.1 peft==0.19.1 accelerate==1.14.0 sentencepiece==0.2.3 protobuf==7.36.2
 # Bake the ROS 2 message definitions in, so start-up does not clone them from GitHub.
 RUN python -c "from zenoh_ros2_sdk import get_message_class as g; g('trajectory_msgs/msg/JointTrajectory'); g('std_msgs/msg/String')"
 WORKDIR /opt/MotionMamba2.0

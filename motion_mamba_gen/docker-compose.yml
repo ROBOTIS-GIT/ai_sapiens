@@ -12,6 +12,9 @@ services:
       - ROUTER_IP=${ROUTER_IP:-127.0.0.1}
       - ROUTER_PORT=${ROUTER_PORT:-7447}
       - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
+      # Client mode: everything goes through the router. The SDK's default (peer) tries to reach
+      # the ROS nodes directly, which fails across NAT or a container network: nothing arrives.
+      - ZENOH_CONFIG_OVERRIDE=mode="client"
       # Web UI. No login: bind it to a private address only (the tailscale one, not 0.0.0.0).
       - UI_BIND=${UI_BIND:-127.0.0.1}
       - UI_PORT=${UI_PORT:-8642}
@@ -22,6 +25,10 @@ services:
       - ${MM2_ASSETS:?set MM2_ASSETS to the Motion Mamba assets folder}:/assets:ro
       # ai_sapiens_description of the ai_sapiens checkout (K1 joint names and limits)
       - ../ai_sapiens_description:/k1_description:ro
+      # Free text (optional): Llama-3-8B-Instruct and the Hugging Face cache holding the two
+      # McGill-NLP LLM2Vec adapters. Left unset, only the cached benchmark prompts work.
+      - ${LLAMA_DIR:-./llama}:/llama:ro
+      - ${HF_HUB_DIR:-~/.cache/huggingface/hub}:/hub:ro
     deploy:
       resources:
         reservations:

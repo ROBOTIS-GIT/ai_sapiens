@@ -21,10 +21,11 @@
   section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; min-width:0; }
   .stack { display:grid; gap:16px; align-content:start; }
   input, select, button { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:7px; padding:7px 9px; }
-  input { width:100%; }
+  input, textarea { width:100%; }
+  textarea { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:7px; padding:7px 9px; resize:vertical; }
   button { background:var(--accent); color:#fff; border-color:transparent; font-weight:600; cursor:pointer; padding:8px 16px; }
   button:disabled { opacity:.5; cursor:default; }
-  button:focus-visible, input:focus-visible, select:focus-visible, li:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, li:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
   ul { list-style:none; margin:10px 0 0; padding:0; max-height:46vh; overflow:auto; border:1px solid var(--line); border-radius:7px; }
   li { padding:7px 9px; border-bottom:1px solid var(--line); cursor:pointer; }
   li:last-child { border-bottom:0; }
@@ -65,7 +66,18 @@
         <button id="send" disabled>생성 시작</button>
       </div>
       <div id="msg" class="row" role="status"></div>
-      <p class="dim" style="margin:8px 0 0">캐시된 벤치마크 프롬프트만 선택할 수 있습니다. 자유 텍스트는 텍스트 인코더가 없어 지원하지 않습니다.</p>
+    </section>
+    <section>
+      <h2>직접 입력</h2>
+      <label class="dim" for="free">한 줄에 동작 하나 (영어 문장 권장, 위에서부터 순서대로 수행)</label>
+      <textarea id="free" rows="4" maxlength="1700" placeholder="Wave with the right hand.&#10;Do a deep squat, repeatedly."></textarea>
+      <div class="row">
+        <label for="windows">문장당 길이</label>
+        <select id="windows"></select>
+        <button id="send-free" disabled>생성 시작</button>
+      </div>
+      <div id="msg-free" class="row" role="status"></div>
+      <p class="dim" style="margin:8px 0 0" id="free-note">서 있는 자세에서 시작하며 도착 목표는 없습니다. 같은 문장은 같은 모션을 만듭니다.</p>
     </section>
     <section>
       <h2>선택한 명령의 문장 순서</h2>
@@ -134,19 +146,23 @@ function drawTexts() {
   for (const t of c.texts[$("task").value]) box.append(el("li", t));
 }
 
-async function send() {
-  busy = true; $("send").disabled = true; $("msg").textContent = "요청 보내는 중…"; $("msg").className = "row dim";
+const freePrompts = () => $("free").value.split("\n").map(s => s.trim()).filter(Boolean);
+const freeReady = () => data.free && !busy && freePrompts().length > 0;
+
+async function post(request, label, msg) {
+  busy = true; $("send").disabled = $("send-free").disabled = true; msg.textContent = "요청 보내는 중…"; msg.className = "row dim";
   try {
-    const r = await fetch("/api/prompt", {method: "POST", headers: {"Content-Type": "application/json"},
-                                           body: JSON.stringify({case: picked, task: $("task").value})});
+    const r = await fetch("/api/prompt", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(request)});
     const body = await r.json();
-    $("msg").textContent = r.ok ? `${picked} ${$("task").value} 요청을 보냈습니다.` : `거부됨: ${body.error}`;
-    $("msg").className = "row " + (r.ok ? "ok" : "bad");
+    msg.textContent = r.ok ? `${label} 요청을 보냈습니다.` : `거부됨: ${body.error}`;
+    msg.className = "row " + (r.ok ? "ok" : "bad");
   } catch (e) {
-    $("msg").textContent = "서버에 연결할 수 없습니다."; $("msg").className = "row bad";
+    msg.textContent = "서버에 연결할 수 없습니다."; msg.className = "row bad";
   }
-  busy = false; $("send").disabled = !picked;
+  busy = false; $("send").disabled = !picked; $("send-free").disabled = !freeReady();
 }
+const send = () => post({case: picked, task: $("task").value}, `${picked} ${$("task").value}`, $("msg"));
+const sendFree = () => post({prompts: freePrompts(), windows: +$("windows").value}, `문장 ${freePrompts().length}개`, $("msg-free"));
 
 function drawState(s) {
   const [label, cls] = STATUS[s.status] || [s.status, "warn"];
@@ -203,6 +219,11 @@ async function poll() {
   $("task").onchange = () => { drawCases(); drawTexts(); };
   $("search").oninput = drawCases;
   $("send").onclick = send;
+  for (let n = 1; n <= 5; n++) { const o = el("option", `${(n * WINDOW).toFixed(1)}초`); o.value = n; $("windows").append(o); }
+  $("windows").value = 3;
+  $("free").oninput = () => { $("send-free").disabled = !freeReady(); };
+  $("send-free").onclick = sendFree;
+  if (!data.free) { $("free").disabled = true; $("free-note").textContent = "이 서버에는 텍스트 인코더(Llama-3-8B)가 연결되어 있지 않아 직접 입력을 쓸 수 없습니다."; }
   drawCases();
   poll();
 })();
