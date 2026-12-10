@@ -272,10 +272,10 @@ state_behaviors:
     enforce_slew_limits: false
     enforce_effort_limit: false
     startup: initial_offset        # K1_MORPH_STARTUP_METHOD over K1_WBC_TRANSITION_SECONDS
-    startup_seconds: 3.0
-    policy_action_transition:      # only the gains blend in; the startup offset moves the target
+    startup_seconds: 0.5
+    policy_action_transition:      # entry as teleop_cyclo_bfm
       enabled: true
-      duration: 0.02
+      duration: 1.0
   teleop_gear_sonic:             # k1_wbc_56000_candidate resolved_compose.json
     kind: wbc_teleop
     model: sonic
@@ -290,14 +290,14 @@ state_behaviors:
     # the previous command and it fell forward when entered in POSE or while
     # Velocity walked (2026-12-02 E2E); the offset passes balance corrections at once.
     startup: initial_offset
-    startup_seconds: 3.0
+    startup_seconds: 0.5
     mode_transition: initial_offset
     mode_transition_seconds: 2.0
     enforce_slew_limits: false
     enforce_effort_limit: false
-    policy_action_transition:      # only the gains blend in; the startup offset moves the target
+    policy_action_transition:      # entry as teleop_cyclo_bfm
       enabled: true
-      duration: 0.02
+      duration: 1.0
   # Cyclo-BFM human policy on the ONNX policy runtime with ola31's
   # CycloHumanObservation (feature-cyclo-wbc 57a6098): the relay sends
   # CycloWbcPreviewCommand (ten 50 Hz poses, header stamp = newest capture), the
