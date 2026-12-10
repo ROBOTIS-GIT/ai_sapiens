@@ -15,7 +15,7 @@
           <param name="error_timeout_ms">500</param>
           <param name="optimized_sync_read_rx_timeout_us">800</param>
           <param name="optimized_sync_read_period_us">1000</param>
-          <param name="optimized_read_only">true</param>
+          <param name="optimized_sync_read_timeout_margin_us">-40</param>
           <param name="dynamixel_model_folder">/param/dxl_model</param>
           <param name="number_of_joints">0</param>
           <param name="number_of_transmissions">0</param>
@@ -65,6 +65,7 @@
         <gpio name="imu">
           <param name="type">sensor</param>
           <param name="ID">202</param>
+          <command_interface name="Optimized Read Dummy"/>
           <state_interface name="linear_acceleration.x"/>
           <state_interface name="linear_acceleration.y"/>
           <state_interface name="linear_acceleration.z"/>
