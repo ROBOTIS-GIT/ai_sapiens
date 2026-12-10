@@ -872,6 +872,29 @@ TEST(WbcTeleopRuntime, RunsWithAnInitialOffsetModeTransition)
   EXPECT_NE(log.find("reference mode -> POSE"), std::string::npos) << log;
 }
 
+TEST(WbcTeleopRuntime, EntryKeepsThePreviousStatesJointTorque)
+{
+  // Measured posture 0, previous command at this model's stiffness: the first target is
+  // that command (same torque), and a far command moves it by 0.3 rad at most.
+  const auto contract = core::load_sonic_contract(kData / "model");
+  for (const float previous : {0.2f, 5.0f}) {
+    RuntimeFixture fixture("    enforce_slew_limits: false\n    startup: initial_offset\n");
+    auto & published = fixture.data_.output.last_published;
+    for (size_t j = 0; j < 23; ++j) {
+      published.position[j] = previous;
+      published.stiffness[j] = contract.kp[j];
+    }
+    fixture.data_.output.has_published_command = true;
+    fixture.runtime_->enter();
+    ASSERT_EQ(fixture.tick(), PolicyUpdateResult::TargetReady);
+    for (size_t j = 0; j < 23; ++j) {
+      const float entry = std::clamp(
+        std::min(previous, 0.3f), contract.position_lower[j], contract.position_upper[j]);
+      EXPECT_NEAR(fixture.runtime_->target_command().position[j], entry, 0.05f) << j;
+    }
+  }
+}
+
 TEST(WbcTeleopConfig, RejectsAnUnknownModeTransition)
 {
   EXPECT_THROW(RuntimeFixture("    mode_transition: snap\n"), std::runtime_error);

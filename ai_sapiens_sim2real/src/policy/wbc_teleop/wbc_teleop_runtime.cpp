@@ -28,6 +28,9 @@
 namespace ai_sapiens_sim2real
 {
 
+// Largest entry posture shift per joint (rad); see enter().
+constexpr float kMaxEntryShift = 0.3f;
+
 WbcTeleopRuntime::WbcTeleopRuntime(
   rclcpp::Node::SharedPtr node, WbcTeleopBehavior behavior, SharedControlData * shared_data)
 : node_(std::move(node)),
@@ -128,6 +131,21 @@ void WbcTeleopRuntime::enter()
   read_robot_state();
   last_target_ = robot_.q;  // slew limiting starts from the measured posture
   entry_posture_ = robot_.q;
+  // Leave from the posture that keeps the previous state's last joint torque under this
+  // model's gains. Leaving from the measured posture gives zero PD torque on the first
+  // step, so the legs give way for a moment. Standing shifts are below 0.17 rad.
+  if (output_->has_published_command) {
+    const auto & previous = output_->last_published;
+    const auto & joints = model_->joints();
+    for (size_t i = 0; i < entry_posture_.size(); ++i) {
+      const size_t r = controlled_joints_[i];
+      if (joints.kp[i] > 0.0f) {
+        entry_posture_[i] += std::clamp(
+          previous.stiffness[r] / joints.kp[i] * (previous.position[r] - robot_.q[i]),
+          -kMaxEntryShift, kMaxEntryShift);
+      }
+    }
+  }
   startup_offset_.start(entry_posture_.data(), behavior_.startup == "initial_offset" ?
     static_cast<size_t>(std::round(behavior_.startup_seconds / behavior_.policy_dt)) : 0U);
   std::fill(output_->feedforward.begin(), output_->feedforward.end(), 0.0f);
