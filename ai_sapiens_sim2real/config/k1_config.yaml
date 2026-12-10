@@ -74,7 +74,7 @@ selectors:
       203: MimicTeleopGearSonic
       204: MimicTeleopMorphMimic
       205: MimicTeleopCycloBfm
-      # 206:
+      206: MimicLatentGearSonic
       # 207:
       # 208:
       # 209:
@@ -331,11 +331,11 @@ state_behaviors:
     reference_timeout: 0.3         # the last token of a chunk holds this long
     ramp_seconds: 1.5
     startup: initial_offset        # as teleop_gear_sonic
-    startup_seconds: 3.0
+    startup_seconds: 0.5
     mode_transition: initial_offset
     mode_transition_seconds: 2.0
     enforce_slew_limits: false
     enforce_effort_limit: false
-    policy_action_transition:
+    policy_action_transition:      # entry as teleop_gear_sonic
       enabled: true
-      duration: 0.02
+      duration: 1.0

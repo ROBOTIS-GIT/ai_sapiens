@@ -375,7 +375,7 @@ models can share a command topic). MorphMimic and Cyclo-BFM publish their
 32-value latent on the same topic when their split graphs are installed
 (MorphMimic in POSE only); neither accepts one.
 
-An `input: latent` state (K1: `MimicLatentGearSonic`, not on the RC selector yet)
+An `input: latent` state (K1: `MimicLatentGearSonic`, RC selector 206)
 needs no operator device. It runs the decoder on the command's token for now
 (`tokens[k]` belongs to `k * dt` after receipt; a newer chunk replaces it) and
 holds the last token for `reference_timeout`; without a fresh token it runs the
