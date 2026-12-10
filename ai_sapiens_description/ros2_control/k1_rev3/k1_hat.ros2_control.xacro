@@ -13,9 +13,8 @@
           <param name="port_name">e2d2udp:192.168.200.200:5006</param>
           <param name="baud_rate">${baud_rate}</param>
           <param name="error_timeout_ms">500</param>
-          <param name="optimized_read_only">true</param>
           <param name="optimized_sync_read_return_delay_us">0</param>
-          <param name="optimized_sync_read_timeout_margin_us">-200</param>
+          <param name="optimized_sync_read_timeout_margin_us">-40</param>
           <param name="optimized_sync_read_rx_timeout_us">800</param>
           <param name="optimized_sync_read_period_us">1000</param>
           <param name="dynamixel_model_folder">/param/dxl_model</param>
@@ -65,6 +64,7 @@
         <gpio name="hat">
           <param name="type">sensor</param>
           <param name="ID">${id}</param>
+          <command_interface name="Optimized Read Dummy"/>
           <state_interface name="Hardware Error Status"/>
           <state_interface name="Realtime Tick"/>
           <state_interface name="E-stop Active"/>
