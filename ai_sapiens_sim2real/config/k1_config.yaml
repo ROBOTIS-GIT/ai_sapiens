@@ -312,6 +312,12 @@ state_behaviors:
     asset: teleop/cyclo_bfm
     optional: true
     teleop_source: pico
+    # Entry: a short offset from the measured posture (a long one keeps a posture that is still
+    # settling after a walk in the target, and the policy steps back) under a slow command blend.
+    startup_seconds: 0.5
+    policy_action_transition:
+      enabled: true
+      duration: 1.0
   # Latent state: the decoder runs on WbcLatentCommand tokens of its own checkpoint
   # (chunks of another checkpoint are dropped). Every SONIC state publishes its
   # per-step token on /ai_sapiens/wbc/latent (WbcLatent).
