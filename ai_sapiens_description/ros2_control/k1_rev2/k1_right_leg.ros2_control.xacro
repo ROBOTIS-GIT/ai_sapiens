@@ -100,6 +100,8 @@
       <gpio name="dxl31">
         <param name="type">dxl</param>
         <param name="ID">31</param>
+        <param name="FW Current Limit">800</param>
+        <param name="FW Current P Gain">2000</param>
         <param name="Drive Mode">65</param>
         <param name="Operating Mode">6</param>
         <param name="Homing Offset">0</param>
@@ -122,6 +124,8 @@
       <gpio name="dxl32">
         <param name="type">dxl</param>
         <param name="ID">32</param>
+        <param name="FW Current Limit">800</param>
+        <param name="FW Current P Gain">2000</param>
         <param name="Drive Mode">64</param>
         <param name="Operating Mode">6</param>
         <param name="Homing Offset">0</param>
@@ -144,6 +148,8 @@
       <gpio name="dxl33">
         <param name="type">dxl</param>
         <param name="ID">33</param>
+        <param name="FW Current Limit">800</param>
+        <param name="FW Current P Gain">2000</param>
         <param name="Drive Mode">65</param>
         <param name="Operating Mode">6</param>
         <param name="Homing Offset">0</param>
@@ -166,6 +172,8 @@
       <gpio name="dxl34">
         <param name="type">dxl</param>
         <param name="ID">34</param>
+        <param name="FW Current Limit">800</param>
+        <param name="FW Current P Gain">2000</param>
         <param name="Drive Mode">65</param>
         <param name="Operating Mode">6</param>
         <param name="Homing Offset">0</param>
@@ -188,6 +196,8 @@
       <gpio name="dxl35">
         <param name="type">dxl</param>
         <param name="ID">35</param>
+        <param name="FW Current Limit">800</param>
+        <param name="FW Current P Gain">2000</param>
         <param name="Drive Mode">65</param>
         <param name="Operating Mode">6</param>
         <param name="Homing Offset">-433</param>
@@ -210,6 +220,8 @@
       <gpio name="dxl36">
         <param name="type">dxl</param>
         <param name="ID">36</param>
+        <param name="FW Current Limit">800</param>
+        <param name="FW Current P Gain">2000</param>
         <param name="Drive Mode">65</param>
         <param name="Operating Mode">6</param>
         <param name="Homing Offset">0</param>
@@ -232,6 +244,8 @@
       <gpio name="dxl41">
         <param name="type">dxl</param>
         <param name="ID">41</param>
+        <param name="FW Current Limit">800</param>
+        <param name="FW Current P Gain">2000</param>
         <param name="Drive Mode">64</param>
         <param name="Operating Mode">6</param>
         <param name="Homing Offset">0</param>

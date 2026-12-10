@@ -2,6 +2,10 @@
 Changelog for package ai_sapiens_safety_controller
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.7.1 (2026-12-08)
+------------------
+* None
+
 0.7.0 (2026-12-07)
 ------------------
 * Added the K1 safety controller. It limits ankle pitch torque by the measured
