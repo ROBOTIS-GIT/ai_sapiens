@@ -75,12 +75,18 @@ struct MorphContract
   int imu{0}, anchor{0};
   float action_clip{20.0f};
   int epoch{0};
+  // manifest.json pico_chest_pitch_deg (radians here): PICO's chest frame sits this far behind
+  // the training data's (SOMA's chest bone leans ahead of the trunk); 0 when absent.
+  double chest_pitch{0.0};
   std::filesystem::path model_path;
   std::string model_sha256;  // human_packed.onnx, as manifest.json freezes it
 };
 
 // Reads and validates a MorphMimic release folder; throws on any mismatch.
 MorphContract load_morph_contract(const std::filesystem::path & model_dir);
+// Turns one window frame's chest (SMPL slot 9) forward by `radians` about the hip axis; the
+// slots below it move as the relay's forward kinematics would have placed them.
+void pitch_chest(double * frame, double radians);
 // Lower-case hex SHA-256 of a file.
 std::string file_sha256(const std::filesystem::path & path);
 

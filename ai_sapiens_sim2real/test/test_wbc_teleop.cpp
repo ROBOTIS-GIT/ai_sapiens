@@ -685,6 +685,7 @@ TEST(MorphCore, LoadsAndValidatesTheNativeRelease)
   EXPECT_EQ(contract.parents.size(), 2U);
   EXPECT_EQ(contract.fk_joints.size(), 1U);
   EXPECT_EQ(contract.model_path.filename(), "human_packed.onnx");
+  EXPECT_EQ(contract.chest_pitch, 0.0);
 
   const auto broken = std::filesystem::temp_directory_path() / "wbc_teleop_broken_morph";
   const auto copy = [&]() {
@@ -701,9 +702,70 @@ TEST(MorphCore, LoadsAndValidatesTheNativeRelease)
   std::ofstream(broken / "manifest.json") << manifest;
   EXPECT_THROW(core::load_morph_contract(broken), std::runtime_error);
   copy();
+  manifest = YAML::LoadFile((broken / "manifest.json").string());
+  manifest["pico_chest_pitch_deg"] = 3.6;
+  std::ofstream(broken / "manifest.json") << manifest;
+  EXPECT_NEAR(core::load_morph_contract(broken).chest_pitch, 3.6 * M_PI / 180.0, 1e-12);
+  manifest["pico_chest_pitch_deg"] = 40.0;
+  std::ofstream(broken / "manifest.json") << manifest;
+  EXPECT_THROW(core::load_morph_contract(broken), std::runtime_error);
+  copy();
   std::filesystem::remove(broken / "human_packed.onnx");
   EXPECT_THROW(core::load_morph_contract(broken), std::runtime_error);
   EXPECT_THROW(core::load_morph_contract(kData / "missing"), std::runtime_error);
+}
+
+TEST(MorphCore, PitchesTheChestAsTheRelayWouldHaveMeasuredIt)
+{
+  // The relay places each slot by forward kinematics from the joint orientations; turning
+  // only the chest's orientation there must give what pitch_chest does to the finished frame.
+  using Q = std::array<double, 4>;
+  const auto mul = [](const Q & a, const Q & b) {
+      return Q{a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+        a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+        a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+        a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0]};
+    };
+  const auto rotate = [&](const Q & q, const std::array<double, 3> & v) {
+      const Q p = mul(mul(q, {0.0, v[0], v[1], v[2]}), {q[0], -q[1], -q[2], -q[3]});
+      return std::array<double, 3>{p[1], p[2], p[3]};
+    };
+  const int parent[24] = {-1, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 12, 13, 14, 16, 17, 18,
+    19, 20, 21};
+  std::array<Q, 24> quat{};
+  std::array<std::array<double, 3>, 24> bone{};
+  for (int j = 0; j < 24; ++j) {
+    const double a = 0.1 * j + 0.2, n = std::sqrt(1 + 0.04 * j * j + 0.09);
+    quat[j] = {std::cos(a), std::sin(a) / n, 0.2 * j * std::sin(a) / n, 0.3 * std::sin(a) / n};
+    bone[j] = {0.01 * (j % 5) - 0.02, j == 1 ? 0.1 : (j == 2 ? -0.1 : 0.03), 0.12};
+  }
+  const auto fk = [&](const std::array<Q, 24> & q) {
+      std::vector<double> frame(core::kMorphHumanFrame);
+      for (int j = 0; j < 24; ++j) {
+        std::array<double, 3> p{0.3, -0.2, 0.9};
+        if (parent[j] >= 0) {
+          const auto off = rotate(q[parent[j]], bone[j]);
+          for (int k = 0; k < 3; ++k) {
+            p[k] = frame[parent[j] * 7 + k] + off[k];
+          }
+        }
+        std::copy(p.begin(), p.end(), frame.begin() + j * 7);
+        std::copy(q[j].begin(), q[j].end(), frame.begin() + j * 7 + 3);
+      }
+      return frame;
+    };
+  auto frame = fk(quat);
+  const double angle = 3.6 * M_PI / 180.0;
+  double lx = frame[7] - frame[14], ly = frame[8] - frame[15];
+  const double n = std::hypot(lx, ly);
+  auto turned = quat;
+  turned[9] = mul({std::cos(angle / 2), std::sin(angle / 2) * lx / n,
+      std::sin(angle / 2) * ly / n, 0.0}, quat[9]);
+  const auto expected = fk(turned);
+  core::pitch_chest(frame.data(), angle);
+  for (size_t i = 0; i < frame.size(); ++i) {
+    EXPECT_NEAR(frame[i], expected[i], 1e-9) << "slot " << i / 7 << " value " << i % 7;
+  }
 }
 
 TEST(MorphCore, MatchesTheMorphMimicNativeEngine)

@@ -304,6 +304,41 @@ void require_same(
 
 }  // namespace
 
+void pitch_chest(double * frame, double radians)
+{
+  // SMPL parents; every slot past 11 hangs below the chest (9).
+  static constexpr std::array<int, kMorphHumanJoints> kParent{
+    -1, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 12, 13, 14, 16, 17, 18, 19, 20, 21};
+  double ax = frame[7] - frame[14], ay = frame[8] - frame[15];  // right hip -> left hip
+  const double n = std::hypot(ax, ay);
+  if (n < 1e-9) {
+    return;
+  }
+  const double s = std::sin(radians / 2) / n;
+  const Quat turn{std::cos(radians / 2), s * ax, s * ay, 0.0};
+  double * chest = frame + 9 * 7;
+  // The chest's children swing about it; deeper slots keep their own orientation, so they
+  // follow their branch's shift.
+  std::array<std::array<double, 3>, kMorphHumanJoints> shift{};
+  for (size_t j = 12; j < kMorphHumanJoints; ++j) {
+    double * slot = frame + j * 7;
+    if (kParent[j] == 9) {
+      const std::array<double, 3> arm{slot[0] - chest[0], slot[1] - chest[1], slot[2] - chest[2]};
+      const auto turned = apply(turn, arm);
+      for (int k = 0; k < 3; ++k) {
+        shift[j][k] = turned[k] - arm[k];
+      }
+    } else {
+      shift[j] = shift[kParent[j]];
+    }
+    for (int k = 0; k < 3; ++k) {
+      slot[k] += shift[j][k];
+    }
+  }
+  const Quat q = unit(mul(turn, readq(chest + 3)));
+  std::copy(q.begin(), q.end(), chest + 3);
+}
+
 MorphContract load_morph_contract(const std::filesystem::path & model_dir)
 {
   const auto manifest_path = model_dir / "manifest.json";
@@ -383,6 +418,11 @@ MorphContract load_morph_contract(const std::filesystem::path & model_dir)
     }
   }
   c.epoch = doc["human_adaptation"]["epoch"].as<int>(0);
+  const double chest_deg = manifest["pico_chest_pitch_deg"].as<double>(0.0);
+  if (!std::isfinite(chest_deg) || std::abs(chest_deg) > 15.0) {
+    throw std::runtime_error("manifest.json: pico_chest_pitch_deg must be within 15 degrees");
+  }
+  c.chest_pitch = chest_deg * std::acos(-1.0) / 180.0;
 
   // The constants compiled into the native engine for this checkpoint.
   const auto k = parse_constants(model_dir / "model_constants.h");
@@ -515,6 +555,12 @@ void MorphCore::build_input(
     }
     for (int j = 0; j < 4; ++j) {
       window_[k * 7 + 3 + j] = turned[j];
+    }
+  }
+
+  if (pose && c_.chest_pitch != 0.0) {
+    for (size_t f = 0; f < kMorphWindow / kMorphHumanFrame; ++f) {
+      pitch_chest(window_.data() + f * kMorphHumanFrame, c_.chest_pitch);
     }
   }
 
