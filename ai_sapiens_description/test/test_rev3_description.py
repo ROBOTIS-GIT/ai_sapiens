@@ -111,6 +111,26 @@ def test_ankle_pitch_motor_configuration(model, offsets):
 
 
 @pytest.mark.parametrize('model', ['k1_rev1', 'k1_rev2', 'k1_rev3'])
+def test_physical_channel_timing(model):
+    """Reserve extra IMU response time without changing the other five channels."""
+    with patch.object(xacro.substitution_args, '_eval_find',
+                      side_effect=lambda name: str(PACKAGE.parent / name)):
+        xml = xacro.process_file(str(PACKAGE / 'urdf' / model / 'k1.urdf.xacro'))
+    channels = ET.fromstring(xml.toxml()).findall('ros2_control')
+    assert len(channels) == 6
+    assert {channel.get('name') for channel in channels} == {
+        'k1_left_arm', 'k1_right_arm', 'k1_left_leg', 'k1_right_leg', 'k1_imu', 'k1_hat'}
+    for channel in channels:
+        assert channel.get('is_async') == 'false'
+        assert channel.get('rw_rate') == '1000'
+        params = {p.get('name'): p.text for p in channel.findall('hardware/param')}
+        assert params['optimized_sync_read_period_us'] == '1000'
+        assert params['optimized_sync_read_rx_timeout_us'] == '800'
+        expected = '-200' if channel.get('name') == 'k1_imu' else '-40'
+        assert params['optimized_sync_read_timeout_margin_us'] == expected
+
+
+@pytest.mark.parametrize('model', ['k1_rev1', 'k1_rev2', 'k1_rev3'])
 @pytest.mark.parametrize('sim_mujoco', ['true', 'false'])
 def test_lower_body_goal_torque_interfaces(model, sim_mujoco):
     """Expose Goal Torque once per lower-body motor as a command on each K1 revision."""
