@@ -2,6 +2,12 @@
 Changelog for package ai_sapiens_sim2real
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.7.1 (2026-12-08)
+------------------
+* Raised the K1 teleop input timeout from 5 to 300 seconds before the
+  failsafe forces Damping.
+* Contributors: Kiwoong Park
+
 0.7.0 (2026-12-07)
 ------------------
 * Added the ``device`` launch argument. The default ``gpu`` runs cached

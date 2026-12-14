@@ -2,6 +2,12 @@
 Changelog for package ai_sapiens_description
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.7.1 (2026-12-08)
+------------------
+* Configured field weakening on all 23 joint actuators for K1 rev1, rev2,
+  and rev3 with a P gain of 2000 and a current limit of 8 A.
+* Contributors: Woojin Wie
+
 0.7.0 (2026-12-07)
 ------------------
 * Exposed lower-body Goal Torque commands on all K1 revisions.
