@@ -1,5 +1,12 @@
 <h1 align="center">ROBOTIS AI Sapiens K1</h1>
 
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-2878b5.svg" alt="License: Apache 2.0"></a>
+  <a href="https://docs.ros.org/en/jazzy/"><img src="https://img.shields.io/badge/ROS_2-Jazzy-2878b5.svg" alt="ROS 2 Jazzy"></a>
+  <a href="ai_sapiens_mujoco/README.md"><img src="https://img.shields.io/badge/Simulation-MuJoCo-087e82.svg" alt="Simulation: MuJoCo"></a>
+  <a href="ai_sapiens_sim2real/README.md"><img src="https://img.shields.io/badge/Inference-ONNX_Runtime-087e82.svg" alt="Inference: ONNX Runtime"></a>
+</p>
+
 <p align="center">Open-source ROS 2 software for humanoid locomotion and motion imitation.</p>
 
 <p align="center">
