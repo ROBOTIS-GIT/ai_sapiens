@@ -20,6 +20,12 @@ WORKDIR ${COLCON_WS}
 
 RUN mkdir -p ${COLCON_WS}/src
 
+COPY ai_sapiens_ci.repos /tmp/
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends git python3-vcstool && \
+    vcs import src < /tmp/ai_sapiens_ci.repos && \
+    rm -rf /var/lib/apt/lists/*
+
 COPY . ${COLCON_WS}/src/ai_sapiens
 
 ENV ROS_DISTRO=jazzy

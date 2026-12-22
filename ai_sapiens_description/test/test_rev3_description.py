@@ -118,12 +118,21 @@ def test_physical_channel_timing(model):
         xml = xacro.process_file(str(PACKAGE / 'urdf' / model / 'k1.urdf.xacro'))
     channels = ET.fromstring(xml.toxml()).findall('ros2_control')
     assert len(channels) == 6
-    assert {channel.get('name') for channel in channels} == {
-        'k1_left_arm', 'k1_right_arm', 'k1_left_leg', 'k1_right_leg', 'k1_imu', 'k1_hat'}
+    ports = {
+        'k1_right_arm': 5001, 'k1_left_arm': 5002,
+        'k1_left_leg': 5003, 'k1_right_leg': 5004,
+        'k1_imu': 5005, 'k1_hat': 5006,
+    }
+    assert {channel.get('name') for channel in channels} == set(ports)
     for channel in channels:
         assert channel.get('is_async') == 'false'
         assert channel.get('rw_rate') == '1000'
         params = {p.get('name'): p.text for p in channel.findall('hardware/param')}
+        port = ports[channel.get('name')]
+        assert params['port_name'] == f'dynamixel-hub-udp:192.168.200.200:{port}'
+        assert params['dynamixel_hub_service_id'] == '200'
+        assert params.get('optimized_sync_read_return_delay_us', '0') == '0'
+        assert params.get('optimized_sync_read_transport_us', '0') == '0'
         assert params['optimized_sync_read_period_us'] == '1000'
         assert params['optimized_sync_read_rx_timeout_us'] == '800'
         expected = '-200' if channel.get('name') == 'k1_imu' else '-40'
