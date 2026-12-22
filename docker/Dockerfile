@@ -36,7 +36,9 @@ RUN cd ${COLCON_WS} && \
     rosdep install -i --from-path src --rosdistro $ROS_DISTRO --skip-keys="librealsense2" -y && \
     rm -rf /var/lib/apt/lists/*
 
-RUN apt update && apt install ros-jazzy-rmw-zenoh-cpp -y
+RUN apt-get update && \
+    apt-get install -y ros-jazzy-rmw-zenoh-cpp ros-jazzy-diagnostic-aggregator && \
+    rm -rf /var/lib/apt/lists/*
 
 RUN . /opt/ros/${ROS_DISTRO}/setup.sh && \
     MAKEFLAGS="-j8 -l8" colcon build --executor sequential --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
