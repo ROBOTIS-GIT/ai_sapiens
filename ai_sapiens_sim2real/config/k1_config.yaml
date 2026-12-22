@@ -68,12 +68,12 @@ teleop_conditions:
 selectors:
   mimic_selector:
     table:
-      200: MimicSquat
-      201: MimicDance1
-      202: MimicDance2
-      # 203:
-      # 204:
-      # 205:
+      200: MimicGetUp
+      201: MimicLieProne
+      202: MimicLieSupine
+      203: MimicSquat
+      204: MimicDance1
+      205: MimicDance2
       # 206:
       # 207:
       # 208:
@@ -127,6 +127,29 @@ state_machine:
           to: ReadyPose
         - when: VelocityRequested
           to: Velocity
+    MimicGetUp:
+      parent: Mimic
+      run: mimic_get_up
+    MimicLieProne:
+      run: mimic_lie_prone
+      transitions:
+        - when: DampingRequested
+          to: Damping
+        - when: ReadyPoseRequested
+          to: ReadyPose
+        - when: VelocityRequested
+          to: Velocity
+          within: 3.0
+    MimicLieSupine:
+      run: mimic_lie_supine
+      transitions:
+        - when: DampingRequested
+          to: Damping
+        - when: ReadyPoseRequested
+          to: ReadyPose
+        - when: VelocityRequested
+          to: Velocity
+          within: 4.0
     MimicSquat:
       parent: Mimic
       run: mimic_squat
@@ -203,6 +226,27 @@ state_behaviors:
     kind: policy
     asset: locomotion/velocity/walk_natural
 
+  mimic_get_up:
+    kind: mimic
+    select_by_orientation: [mimic_get_up_supine, mimic_get_up_prone]
+  mimic_get_up_supine:
+    kind: mimic
+    asset: mimic/lie_down_and_get_up
+    motion: get_up_supine.csv
+  mimic_get_up_prone:
+    kind: mimic
+    asset: mimic/lie_down_and_get_up
+    motion: get_up_prone.csv
+  mimic_lie_prone:
+    kind: mimic
+    asset: mimic/lie_down_and_get_up
+    motion: lie_prone.csv
+    on_complete: Damping
+  mimic_lie_supine:
+    kind: mimic
+    asset: mimic/lie_down_and_get_up
+    motion: lie_supine.csv
+    on_complete: Damping
   mimic_squat:
     kind: mimic
     asset: mimic/squat
