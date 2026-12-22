@@ -2,12 +2,12 @@ FROM ros:jazzy
 
 WORKDIR /root
 
-ARG ONNXRUNTIME_VERSION
+ARG ONNXRUNTIME_VERSION=1.23.2
 ARG INSTALL_JETSON_TENSORRT=auto
 
 COPY scripts/install_onnxruntime.sh scripts/install_jetson_tensorrt.sh /tmp/
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends curl ca-certificates unzip && \
+    apt-get install -y --no-install-recommends curl ca-certificates unzip vim nano tmux && \
     bash /tmp/install_onnxruntime.sh "$ONNXRUNTIME_VERSION" && \
     if [ "$INSTALL_JETSON_TENSORRT" = "1" ] || \
        { [ "$INSTALL_JETSON_TENSORRT" = "auto" ] && [ "$(dpkg --print-architecture)" = "arm64" ]; }; then \
@@ -39,7 +39,7 @@ RUN cd ${COLCON_WS} && \
 RUN apt update && apt install ros-jazzy-rmw-zenoh-cpp -y
 
 RUN . /opt/ros/${ROS_DISTRO}/setup.sh && \
-    colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
+    MAKEFLAGS="-j8 -l8" colcon build --executor sequential --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
 
 RUN echo "source /opt/ros/${ROS_DISTRO}/setup.bash" >> ~/.bashrc  && \
     echo "source ${COLCON_WS}/install/setup.bash" >> ~/.bashrc  && \
