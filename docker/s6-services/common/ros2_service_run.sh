@@ -37,9 +37,6 @@ echo "${PGID}" > /run/${SERVICE_NAME}.pgid || true
 # Source ROS2 environment
 source "/opt/ros/${ROS_DISTRO}/setup.bash"
 source "${COLCON_WS}/install/setup.bash"
-if [ -f /root/private_ws/install/setup.bash ]; then
-    source /root/private_ws/install/setup.bash
-fi
 
 # The command to execute must be provided via ROS2_COMMAND
 if [ -z "${ROS2_COMMAND}" ]; then
