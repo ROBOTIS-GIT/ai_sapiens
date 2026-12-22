@@ -85,6 +85,10 @@ The active mode has two independent dimensions.
 States and transitions are defined under `state_machine`. A concrete state
 references one entry under `state_behaviors` through its `run` field. Abstract
 states can provide inherited transitions but cannot become active.
+A child replaces all inherited transitions with the same `when`, even after
+the child's time window expires. Other conditions remain inherited.
+An optional `within: 1.0` limits a teleop transition to the first second after
+state entry, including the deadline. API service requests are independent of this limit.
 
 ### Authority
 

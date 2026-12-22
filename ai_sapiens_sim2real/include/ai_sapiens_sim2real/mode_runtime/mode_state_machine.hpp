@@ -17,10 +17,12 @@
 #ifndef AI_SAPIENS_SIM2REAL__MODE_RUNTIME__MODE_STATE_MACHINE_HPP_
 #define AI_SAPIENS_SIM2REAL__MODE_RUNTIME__MODE_STATE_MACHINE_HPP_
 
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "ai_sapiens_sim2real/config/root_sections/selectors_config.hpp"
@@ -67,12 +69,14 @@ public:
   std::optional<StateEntryRequest> resolve_state_request_with_trigger_rules(
     const std::string & active_state,
     const ModeFsmTeleopInput & current_teleop_input,
-    const ModeFsmTeleopInput & previous_teleop_input) const;
+    const ModeFsmTeleopInput & previous_teleop_input,
+    std::chrono::duration<double> time_in_state) const;
   // Ignore edge requirements: map the current input level to a state request
   // (used for handoff, kill-switch, and startup checks).
   std::optional<StateEntryRequest> resolve_state_request_by_level_match(
     const std::string & active_state,
-    const ModeFsmTeleopInput & current_teleop_input) const;
+    const ModeFsmTeleopInput & current_teleop_input,
+    std::chrono::duration<double> time_in_state) const;
   std::optional<StateEntryRequest> resolve_state_request_from_state_name(
     const std::string & active_state,
     const std::string & target_state) const;
@@ -97,10 +101,13 @@ private:
   std::optional<StateEntryRequest> resolve_state_request_from_state(
     const std::string & state_name,
     const ModeFsmTeleopInput & current_teleop_input,
+    std::chrono::duration<double> time_in_state,
     TransitionPredicate is_transition_triggered) const
   {
-    const auto & state = require_state(state_name);
-    for (const auto & transition : state.transitions) {
+    for (const auto & transition : effective_transitions_.at(state_name)) {
+      if (transition.within && time_in_state > *transition.within) {
+        continue;
+      }
       if (!is_transition_triggered(transition)) {
         continue;
       }
@@ -109,11 +116,6 @@ private:
       if (target && !target->empty()) {
         return StateEntryRequest{*target, behavior_kind_for_state(*target)};
       }
-    }
-
-    if (!state.parent.empty()) {
-      return resolve_state_request_from_state(
-        state.parent, current_teleop_input, is_transition_triggered);
     }
 
     return std::nullopt;
@@ -174,6 +176,7 @@ private:
   const StateBehaviorsConfig * state_behaviors_{nullptr};
   const TeleopConditionsConfig * teleop_conditions_{nullptr};
   const SelectorsConfig * selectors_{nullptr};
+  std::unordered_map<std::string, std::vector<ModeTransition>> effective_transitions_;
 };
 
 }  // namespace ai_sapiens_sim2real

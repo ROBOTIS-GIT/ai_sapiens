@@ -17,6 +17,7 @@
 #include "ai_sapiens_sim2real/config/root_sections/state_machine_config.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -200,6 +201,13 @@ ModeTransition StateMachineConfig::read_transition_config(
   transition.condition_name =
     read_required_yaml_string(transition_node["when"], path + ".when");
   transition.trigger = read_transition_trigger(transition_node["trigger"], path);
+  if (const auto within = transition_node["within"]) {
+    const double seconds = within.as<double>(0.0);
+    if (!std::isfinite(seconds) || seconds <= 0.0) {
+      throw std::runtime_error(path + ".within must be a finite positive number of seconds");
+    }
+    transition.within = std::chrono::duration<double>(seconds);
+  }
 
   const auto destination = read_transition_destination(transition_node, path);
   transition.target_state = destination.target_state;

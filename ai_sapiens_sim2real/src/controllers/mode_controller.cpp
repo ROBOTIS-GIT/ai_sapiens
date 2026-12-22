@@ -349,7 +349,7 @@ ModeController::StateRequest ModeController::make_keep_current_state_request() c
 ModeController::StateRequest ModeController::resolve_state_request_from_transitions() const
 {
   const auto requested = mode_state_machine_.resolve_state_request_with_trigger_rules(
-    mode_->active_state_name, make_current_teleop_input(), previous_teleop_input_);
+    mode_->active_state_name, make_current_teleop_input(), previous_teleop_input_, time_in_state());
   if (requested) {
     return make_state_request_from_fsm(*requested, TransitionReason::TeleopInputCondition);
   }
@@ -883,7 +883,7 @@ std::optional<ModeController::StateRequest> ModeController::resolve_teleop_hando
   TransitionReason reason, bool allow_mimic_target) const
 {
   const auto requested = mode_state_machine_.resolve_state_request_by_level_match(
-    mode_->active_state_name, make_current_teleop_input());
+    mode_->active_state_name, make_current_teleop_input(), time_in_state());
   if (!requested) {
     return std::nullopt;
   }
@@ -952,8 +952,7 @@ bool ModeController::is_orientation_unsafe() const
 {
   float limit_angle = 2.0f;
   if (is_mimic_state()) {
-    const auto now = std::chrono::steady_clock::now();
-    if (now - state_enter_time_ < std::chrono::milliseconds(500)) {
+    if (time_in_state() < std::chrono::milliseconds(500)) {
       return false;
     }
 

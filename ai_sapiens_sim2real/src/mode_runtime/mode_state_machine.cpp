@@ -16,19 +16,54 @@
 
 #include "ai_sapiens_sim2real/mode_runtime/mode_state_machine.hpp"
 
+#include <unordered_map>
+#include <unordered_set>
+
 namespace ai_sapiens_sim2real
 {
+namespace
+{
+// Resolve inheritance once so a failed trigger, selector or time window cannot
+// fall through to an ancestor's rule for the same condition.
+std::vector<ModeTransition> build_effective_transitions(
+  const StateMachineConfig & machine, const ModeState & child)
+{
+  auto result = child.transitions;
+  std::unordered_set<std::string> overridden;
+  const auto * state = &child;
+  while (!state->parent.empty()) {
+    for (const auto & transition : state->transitions) {
+      overridden.insert(transition.condition_name);
+    }
+    state = &machine.require_state(state->parent);
+    // Keep all rules at the same level in their declared order.
+    for (const auto & transition : state->transitions) {
+      if (overridden.count(transition.condition_name) == 0) {
+        result.push_back(transition);
+      }
+    }
+  }
+  return result;
+}
+
+auto build_transition_table(const StateMachineConfig & machine)
+{
+  std::unordered_map<std::string, std::vector<ModeTransition>> table;
+  machine.for_each_state(
+    [&](const auto & name, const auto & state) {
+      table.emplace(name, build_effective_transitions(machine, state));
+    });
+  return table;
+}
+}  // namespace
 
 ModeStateMachine::ModeStateMachine(
   const StateMachineConfig & state_machine,
   const StateBehaviorsConfig & state_behaviors,
   const TeleopConditionsConfig & teleop_conditions,
   const SelectorsConfig & selectors)
-: state_machine_(&state_machine),
-  state_behaviors_(&state_behaviors),
-  teleop_conditions_(&teleop_conditions),
-  selectors_(&selectors)
 {
+  reset(state_machine, state_behaviors, teleop_conditions, selectors);
 }
 
 void ModeStateMachine::reset(
@@ -37,6 +72,7 @@ void ModeStateMachine::reset(
   const TeleopConditionsConfig & teleop_conditions,
   const SelectorsConfig & selectors)
 {
+  effective_transitions_ = build_transition_table(state_machine);
   state_machine_ = &state_machine;
   state_behaviors_ = &state_behaviors;
   teleop_conditions_ = &teleop_conditions;
@@ -46,11 +82,13 @@ void ModeStateMachine::reset(
 std::optional<StateEntryRequest> ModeStateMachine::resolve_state_request_with_trigger_rules(
   const std::string & active_state,
   const ModeFsmTeleopInput & current_teleop_input,
-  const ModeFsmTeleopInput & previous_teleop_input) const
+  const ModeFsmTeleopInput & previous_teleop_input,
+  std::chrono::duration<double> time_in_state) const
 {
   return resolve_state_request_from_state(
     active_state,
     current_teleop_input,
+    time_in_state,
     [&](const ModeTransition & transition) {
       return is_transition_triggered_by_teleop_input(
         transition, current_teleop_input, previous_teleop_input);
@@ -59,11 +97,13 @@ std::optional<StateEntryRequest> ModeStateMachine::resolve_state_request_with_tr
 
 std::optional<StateEntryRequest> ModeStateMachine::resolve_state_request_by_level_match(
   const std::string & active_state,
-  const ModeFsmTeleopInput & current_teleop_input) const
+  const ModeFsmTeleopInput & current_teleop_input,
+  std::chrono::duration<double> time_in_state) const
 {
   return resolve_state_request_from_state(
     active_state,
     current_teleop_input,
+    time_in_state,
     [&](const ModeTransition & transition) {
       return is_transition_matched_by_current_teleop_input(transition, current_teleop_input);
     });

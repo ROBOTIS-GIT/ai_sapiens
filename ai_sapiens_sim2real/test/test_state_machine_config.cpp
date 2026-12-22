@@ -14,6 +14,7 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
@@ -510,6 +511,116 @@ state_behaviors:
   auto runtime = make_runtime(config);
   EXPECT_TRUE(runtime.is_mimic_state("Squat"));
   EXPECT_FALSE(runtime.is_mimic_state("Velocity"));
+}
+
+TEST(ModeStateMachine, ExpiredOverrideDoesNotFallBackToParentForTeleopOrHandoff)
+{
+  using namespace std::chrono_literals;
+  const auto config =
+    load_config(
+    R"(
+teleop_conditions:
+  VelocityRequested: {input_code: 3}
+  DampingRequested: {input_code: 1}
+state_machine:
+  initial: Damping
+  states:
+    Damping: {run: damping}
+    Velocity: {run: walk}
+    Motion:
+      abstract: true
+      transitions:
+        - {when: VelocityRequested, to: Velocity}
+        - {when: DampingRequested, to: Damping}
+    LieDown:
+      parent: Motion
+      run: lie_down
+      transitions:
+        - {when: VelocityRequested, to: Velocity, within: 1.0}
+    Squat: {parent: Motion, run: squat}
+state_behaviors:
+  damping: {kind: damping, damping: {values: [0.0]}}
+  walk: {kind: policy, asset: test/walk}
+  lie_down: {kind: mimic, asset: test/lie_down}
+  squat: {kind: mimic, asset: test/squat}
+)");
+  const auto runtime = make_runtime(config);
+  const ai_sapiens_sim2real::ModeFsmTeleopInput velocity{true, 3, 0};
+  const auto request = [&](std::chrono::nanoseconds elapsed) {
+      return runtime.resolve_state_request_with_trigger_rules("LieDown", velocity, {}, elapsed);
+    };
+
+  EXPECT_TRUE(request(0s));
+  const auto at_deadline = request(1s);
+  ASSERT_TRUE(at_deadline);
+  EXPECT_EQ(at_deadline->name, "Velocity");
+  EXPECT_FALSE(request(1s + 1ns));
+  EXPECT_TRUE(runtime.resolve_state_request_by_level_match("LieDown", velocity, 1s));
+  EXPECT_FALSE(runtime.resolve_state_request_by_level_match("LieDown", velocity, 1s + 1ns));
+  EXPECT_TRUE(runtime.resolve_state_request_by_level_match("Squat", velocity, 10s));
+  const auto damping = runtime.resolve_state_request_with_trigger_rules(
+    "LieDown", {true, 1, 0}, velocity, 10s);
+  ASSERT_TRUE(damping);
+  EXPECT_EQ(damping->name, "Damping");
+}
+
+TEST(ModeStateMachine, ClosestWhenOverridesAllAncestorsAndPreservesLocalOrder)
+{
+  using namespace std::chrono_literals;
+  const auto config =
+    load_config(
+    R"(
+teleop_conditions:
+  MotionRequested: {input_code: 4}
+selectors:
+  motions: {table: {200: Squat}}
+state_machine:
+  initial: Damping
+  states:
+    Damping: {run: damping}
+    Default:
+      abstract: true
+      transitions:
+        - {when: MotionRequested, to: Damping}
+    Group:
+      abstract: true
+      parent: Default
+      transitions:
+        - {when: MotionRequested, trigger: edge, select: motions}
+        - {when: MotionRequested, trigger: edge, to: Walk, within: 1.0}
+    Walk: {parent: Group, run: walk}
+    Squat: {run: squat}
+state_behaviors:
+  damping: {kind: damping, damping: {values: [0.0]}}
+  walk: {kind: policy, asset: test/walk}
+  squat: {kind: mimic, asset: mimic/squat}
+)");
+  const auto runtime = make_runtime(config);
+  const ai_sapiens_sim2real::ModeFsmTeleopInput neutral{true, 0, 0};
+  const ai_sapiens_sim2real::ModeFsmTeleopInput motion{true, 4, 200};
+  const ai_sapiens_sim2real::ModeFsmTeleopInput unknown{true, 4, 999};
+  const auto first = runtime.resolve_state_request_with_trigger_rules(
+    "Walk", motion, neutral, 0s);
+  ASSERT_TRUE(first);
+  EXPECT_EQ(first->name, "Squat");
+  const auto second = runtime.resolve_state_request_with_trigger_rules(
+    "Walk", unknown, neutral, 0s);
+  ASSERT_TRUE(second);
+  EXPECT_EQ(second->name, "Walk");
+  EXPECT_FALSE(runtime.resolve_state_request_with_trigger_rules("Walk", motion, motion, 0s));
+  EXPECT_FALSE(runtime.resolve_state_request_by_level_match("Walk", unknown, 2s));
+}
+
+TEST(StateMachineConfigValidation, RejectsInvalidTransitionWindows)
+{
+  auto yaml = YAML::Load(root_config_with_authority(""));
+  auto transitions = yaml["state_machine"]["states"]["Velocity"]["transitions"];
+  transitions.push_back(YAML::Load("{when: DampingRequested, to: Damping}"));
+  for (const auto * value : {"0", "-1", ".nan", ".inf", "null", "abc", "[]"}) {
+    SCOPED_TRACE(value);
+    transitions[0]["within"] = YAML::Load(value);
+    EXPECT_THROW(load_config(YAML::Dump(yaml)), std::runtime_error);
+  }
 }
 
 TEST(StateMachineConfigValidation, ResolvesDampingIndependentlyOfInitialState)

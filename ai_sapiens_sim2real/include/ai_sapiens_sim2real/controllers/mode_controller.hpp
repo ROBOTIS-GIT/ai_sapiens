@@ -288,6 +288,11 @@ private:
     return authority_.is_warmup_finished();
   }
 
+  std::chrono::steady_clock::duration time_in_state() const
+  {
+    return std::chrono::steady_clock::now() - state_enter_time_;
+  }
+
   bool is_mimic_state() const;
   bool is_orientation_unsafe() const;
   PolicyEntryResult evaluate_state_entry(const StateRequest & request) const;
