@@ -168,6 +168,16 @@ void expect_teleop_timeouts_rejected(
   }
 }
 
+void expect_behavior_error(const YAML::Node & config, const std::string & expected_error)
+{
+  try {
+    StateBehaviorsConfig::from_yaml(config, SharedControlData{});
+    FAIL() << "Expected error: " << expected_error;
+  } catch (const std::runtime_error & error) {
+    EXPECT_NE(std::string(error.what()).find(expected_error), std::string::npos) << error.what();
+  }
+}
+
 void expect_root_config_rejected(const std::string & authority)
 {
   EXPECT_THROW(RootConfig(write_temp_config(root_config_with_authority(authority))),
@@ -813,4 +823,71 @@ TEST(RootConfig, NestedYamlErrorKeepsTheOriginalFileAndParserLocation)
     EXPECT_EQ(message.find("outer.yaml"), std::string::npos);
   }
   std::filesystem::remove(path);
+}
+
+TEST(StateBehaviorsConfig, RejectsDuplicatePolicyAndMimicNamesBeforeResolvingCandidates)
+{
+  const auto config =
+    YAML::Load(
+    R"(
+state_behaviors:
+  get_up: {kind: mimic, select_by_orientation: [front, back]}
+  front: {kind: policy, asset: test/walk}
+  front: {kind: mimic, asset: test/front}
+  back: {kind: mimic, asset: test/back}
+)");
+  expect_behavior_error(config, "duplicate behavior 'front'");
+}
+
+TEST(StateBehaviorsConfig, OrientationSelectionRequiresDistinctConcreteMimics)
+{
+  const auto config =
+    YAML::Load(
+    R"(
+state_behaviors:
+  get_up: {kind: mimic, select_by_orientation: [front, back]}
+  front: {kind: mimic, asset: test/front}
+  back: {kind: mimic, asset: test/back}
+  walk: {kind: policy, asset: test/walk}
+)");
+  ASSERT_NO_THROW(StateBehaviorsConfig::from_yaml(config, SharedControlData{}));
+  const auto expect_invalid = [&](const char * selector, const char * error) {
+      auto document = YAML::Clone(config);
+      document["state_behaviors"]["get_up"] = YAML::Load(selector);
+      expect_behavior_error(document, error);
+    };
+  expect_invalid("{kind: mimic, select_by_orientation: []}", "must not be empty");
+  expect_invalid("{kind: mimic, select_by_orientation: front}", "must be a sequence");
+  expect_invalid("{kind: mimic, select_by_orientation: [front, missing]}",
+    "unknown behavior 'missing'");
+  expect_invalid("{kind: mimic, select_by_orientation: [front, walk]}",
+    "requires a concrete mimic, got 'walk'");
+  expect_invalid("{kind: mimic, select_by_orientation: [front, front]}",
+    "duplicate candidate 'front'");
+  expect_invalid("{kind: mimic, select_by_orientation: [front, get_up]}",
+    "requires a concrete mimic, got 'get_up'");
+  expect_invalid("{kind: mimic, select_by_orientation: [front, back], asset: test/conflict}",
+    "get_up.asset cannot be combined with select_by_orientation");
+  expect_invalid("{kind: policy, select_by_orientation: [front, back]}", "requires kind: mimic");
+  expect_invalid("{kind: mimic, select_by_orientation: [front], select_by_orientation: [back]}",
+    "duplicate field 'select_by_orientation'");
+}
+
+TEST(StateMachineConfig, OrientationSelectionCannotBypassImuCheckAtStartup)
+{
+  const auto config =
+    R"(
+teleop_conditions: {DampingRequested: {input_code: 1}}
+state_machine:
+  initial: GetUp
+  states:
+    Damping: {run: damping}
+    GetUp: {run: get_up}
+state_behaviors:
+  damping: {kind: damping, damping: {values: [1.0]}}
+  get_up: {kind: mimic, select_by_orientation: [front, back]}
+  front: {kind: mimic, asset: test/front}
+  back: {kind: mimic, asset: test/back}
+)";
+  EXPECT_THROW(load_config(config), std::runtime_error);
 }

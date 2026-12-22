@@ -251,16 +251,6 @@ const StateBehavior & ModeStateMachine::behavior_for_state(const std::string & s
   return require_state_behaviors().require_behavior(state.run);
 }
 
-std::string ModeStateMachine::policy_for_state(const std::string & state_name) const
-{
-  const auto & behavior = behavior_for_state(state_name);
-  if (behavior.policy_name.empty()) {
-    throw std::runtime_error("State '" + state_name + "' does not run a policy behavior");
-  }
-
-  return behavior.policy_name;
-}
-
 BehaviorKind ModeStateMachine::behavior_kind_for_state(const std::string & state_name) const
 {
   return behavior_for_state(state_name).kind;

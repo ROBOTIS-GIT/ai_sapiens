@@ -92,7 +92,6 @@ public:
   std::string parent_state_name(const std::string & state_name) const;
   const StateBehavior & behavior_for_state(const std::string & state_name) const;
   std::string behavior_name_for_state(const std::string & state_name) const;
-  std::string policy_for_state(const std::string & state_name) const;
   BehaviorKind behavior_kind_for_state(const std::string & state_name) const;
   bool is_mimic_state(const std::string & state_name) const;
 

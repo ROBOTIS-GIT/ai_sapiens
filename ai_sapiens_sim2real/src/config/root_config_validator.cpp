@@ -61,7 +61,12 @@ void RootConfigValidator::validate() const
 void RootConfigValidator::validate_state_machine_links() const
 {
   require_states_have_known_behaviors();
-  require_existing_non_abstract_state(state_machine_.initial_state_name(), "state_machine.initial");
+  const auto & initial = require_existing_non_abstract_state(
+    state_machine_.initial_state_name(), "state_machine.initial");
+  // Construction and reset bypass the usual IMU and entry checks.
+  if (state_behaviors_.require_behavior(initial.run).selects_by_orientation()) {
+    throw std::runtime_error("state_machine.initial cannot use select_by_orientation");
+  }
   require_damping_state();
   require_transitions_use_known_conditions();
   require_transitions_use_known_selectors();

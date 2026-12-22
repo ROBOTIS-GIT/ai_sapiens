@@ -20,6 +20,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
 #include <utility>
 
 #include "ai_sapiens_sim2real/config/config_utils.hpp"
@@ -41,6 +42,8 @@ StateBehaviorsConfig StateBehaviorsConfig::from_yaml(
   state_behaviors.behaviors_ =
     state_behaviors.read_behavior_configs(config["state_behaviors"], shared_data);
 
+  // Allow selectors to reference behaviors declared later in the file.
+  state_behaviors.validate_orientation_candidates();
   return state_behaviors;
 }
 
@@ -86,6 +89,22 @@ constexpr std::array<BehaviorKindSpec, 4> kBehaviorKindSpecs{{
   {"policy", BehaviorKind::Policy, false},
   {"mimic", BehaviorKind::Policy, true},
 }};
+
+void validate_orientation_selector_fields(
+  const YAML::Node & node, const std::string & behavior_path)
+{
+  std::unordered_set<std::string> seen;
+  for (const auto & item : node) {
+    const auto field = item.first.as<std::string>();
+    if (field != "kind" && field != "select_by_orientation") {
+      throw std::runtime_error(
+        behavior_path + "." + field + " cannot be combined with select_by_orientation");
+    }
+    if (!seen.insert(field).second) {
+      throw std::runtime_error(behavior_path + " has duplicate field '" + field + "'");
+    }
+  }
+}
 }  // namespace
 
 std::unordered_map<std::string, StateBehavior> StateBehaviorsConfig::read_behavior_configs(
@@ -99,10 +118,41 @@ std::unordered_map<std::string, StateBehavior> StateBehaviorsConfig::read_behavi
 
   for (const auto & item : behaviors_node) {
     const auto name = item.first.as<std::string>();
-    behaviors[name] = read_behavior_config(name, item.second, shared_data);
+    if (name.empty()) {
+      throw std::runtime_error("state_behaviors contains an empty behavior name");
+    }
+    const auto [it, inserted] = behaviors.try_emplace(name);
+    if (!inserted) {
+      throw std::runtime_error("state_behaviors has duplicate behavior '" + name + "'");
+    }
+    it->second = read_behavior_config(name, item.second, shared_data);
   }
 
   return behaviors;
+}
+
+void StateBehaviorsConfig::validate_orientation_candidates() const
+{
+  for (const auto & [name, behavior] : behaviors_) {
+    if (!behavior.selects_by_orientation()) {
+      continue;
+    }
+
+    const auto path = "state_behaviors." + name + ".select_by_orientation";
+    std::unordered_set<std::string> seen;
+    for (const auto & candidate : behavior.orientation_candidates) {
+      const auto * target = find_behavior(candidate);
+      if (!target) {
+        throw std::runtime_error(path + " references unknown behavior '" + candidate + "'");
+      }
+      if (!target->is_concrete_mimic()) {
+        throw std::runtime_error(path + " requires a concrete mimic, got '" + candidate + "'");
+      }
+      if (!seen.insert(candidate).second) {
+        throw std::runtime_error(path + " has duplicate candidate '" + candidate + "'");
+      }
+    }
+  }
 }
 
 StateBehavior StateBehaviorsConfig::read_behavior_config(
@@ -136,6 +186,16 @@ StateBehavior StateBehaviorsConfig::read_behavior_payload(
   const std::string & name,
   const SharedControlData & shared_data) const
 {
+  if (node["select_by_orientation"]) {
+    if (!behavior.mimic) {
+      throw std::runtime_error(behavior_path + ".select_by_orientation requires kind: mimic");
+    }
+    validate_orientation_selector_fields(node, behavior_path);
+    behavior.orientation_candidates = read_required_yaml_string_sequence(
+      node["select_by_orientation"], behavior_path + ".select_by_orientation");
+    return behavior;
+  }
+
   if (behavior.kind == BehaviorKind::Damping) {
     behavior.damping = read_joint_gains(node["damping"], behavior_path + ".damping", shared_data);
     return behavior;
