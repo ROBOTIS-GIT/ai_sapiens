@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include "ai_sapiens_sim2real/policy/mimic/mimic_heading_alignment.hpp"
 #include "ai_sapiens_sim2real/policy/mimic/motion_source.hpp"
 
 namespace ai_sapiens_sim2real
@@ -33,11 +34,6 @@ namespace
 void append_vector(std::vector<float> & target, const Eigen::VectorXf & value)
 {
   target.insert(target.end(), value.data(), value.data() + value.size());
-}
-
-float yaw(const Eigen::Matrix3f & rotation)
-{
-  return std::atan2(rotation(1, 0), rotation(0, 0));
 }
 }  // namespace
 
@@ -170,8 +166,10 @@ void SuperMimicObservation::append_goal(
     return;
   }
   if (!has_alignment_) {
-    alignment_ = Eigen::AngleAxisf(yaw(motion_->frame(0).rotation) - yaw(rotation),
-      Eigen::Vector3f::UnitZ()).toRotationMatrix();
+    // The helper turns the reference toward the robot; the goal needs the inverse.
+    alignment_ = mimic_heading_alignment(
+      Eigen::Quaternionf(motion_->frame(0).rotation), Eigen::Quaternionf(rotation))
+      .conjugate().toRotationMatrix();
     has_alignment_ = true;
   }
   const Eigen::Matrix3f robot_inverse = (alignment_ * rotation).transpose();

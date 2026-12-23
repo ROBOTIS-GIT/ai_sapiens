@@ -48,9 +48,10 @@ def main():
     motion = MotionLib([str(folder / 'motion.csv')], RootKinematics(), 'cpu', load_motion)
     q = Rotation.from_euler('xyz', [-0.1, 0.2, -0.4]).as_quat()[[3, 0, 1, 2]]
     robot = quat_to_mat(torch.tensor(q, dtype=torch.float32))
-    delta = torch.atan2(motion.root_R[0, 1, 0], motion.root_R[0, 0, 0]) - torch.atan2(
-        robot[1, 0], robot[0, 0]
-    )
+    # Deployment rule, not upstream: world-Z twist of the robot-to-reference rotation.
+    # Unlike a difference of x-axis yaws, it stays defined when lying down.
+    relative = motion.root_R[0] @ robot.T
+    delta = torch.atan2(relative[1, 0] - relative[0, 1], relative[0, 0] + relative[1, 1])
     alignment = torch.tensor(
         [[delta.cos(), -delta.sin(), 0], [delta.sin(), delta.cos(), 0], [0, 0, 1]]
     )
