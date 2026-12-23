@@ -2,6 +2,19 @@
 Changelog for package ai_sapiens
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.8.0 (2026-12-23)
+------------------
+* Enabled synchronous 1 kHz control over DYNAMIXEL Hub UDP on all K1 revisions.
+* Integrated Cyclo Agent and s6-overlay to manage and log bringup, Sim2Real
+  and the Zenoh daemon independently.
+* Enabled Zenoh shared memory and restored the default ROS domain ID to 0
+  for supervised services.
+* Updated container startup to reuse the existing Docker image.
+* Added lie-down motions and automatic get-up motion selection
+  based on IMU tilt.
+* Improved initial yaw alignment in BlinkMimic and SuperMimic.
+* Contributors: Youngho Cho, Woojin Wie, Kiwoong Park, Wonho Yun, GyuH13
+
 0.7.1 (2026-12-08)
 ------------------
 * Raised the K1 teleop input timeout from 5 to 300 seconds before the

@@ -2,6 +2,13 @@
 Changelog for package ai_sapiens_joint_group_impedance_controller
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.8.0 (2026-12-23)
+------------------
+* Updated the control loop to keep applying the current command while
+  the subscriber prepares the next one.
+* Cleared stale commands on controller activation and deactivation.
+* Contributors: Woojin Wie
+
 0.7.1 (2026-12-08)
 ------------------
 * None
