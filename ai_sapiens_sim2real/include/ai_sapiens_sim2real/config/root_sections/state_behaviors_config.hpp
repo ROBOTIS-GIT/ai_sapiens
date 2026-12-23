@@ -39,6 +39,12 @@ struct StateBehavior
   std::vector<float> damping;
   std::vector<float> stiffness;
   std::vector<float> target_position;
+  // A mimic selector has candidates instead of its own policy_name.
+  std::vector<std::string> orientation_candidates;
+
+  bool selects_by_orientation() const {return !orientation_candidates.empty();}
+  bool has_policy_asset() const {return kind == BehaviorKind::Policy && !selects_by_orientation();}
+  bool is_concrete_mimic() const {return mimic && has_policy_asset();}
 };
 
 class StateBehaviorsConfig
@@ -56,6 +62,7 @@ public:
   bool has_behavior(const std::string & behavior_name) const;
 
 private:
+  void validate_orientation_candidates() const;
   std::unordered_map<std::string, StateBehavior> read_behavior_configs(
     const YAML::Node & behaviors_node,
     const SharedControlData & shared_data) const;

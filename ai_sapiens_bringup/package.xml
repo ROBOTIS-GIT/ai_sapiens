@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>ai_sapiens_bringup</name>
-  <version>0.7.1</version>
+  <version>0.8.0</version>
   <description>Launch and controller configuration for the AI Sapiens K1 robot stack</description>
   <maintainer email="pyo@robotis.com">Pyo</maintainer>
   <license>Apache-2.0</license>
@@ -15,6 +15,7 @@
   <exec_depend>ai_sapiens_rc_broadcaster</exec_depend>
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>controller_manager</exec_depend>
+  <exec_depend>dynamixel_hardware_interface</exec_depend>
   <exec_depend>imu_sensor_broadcaster</exec_depend>
   <exec_depend>joint_state_broadcaster</exec_depend>
   <exec_depend>launch</exec_depend>
@@ -23,6 +24,8 @@
   <exec_depend>radiomaster_usb_hardware_interface</exec_depend>
   <exec_depend>rviz2</exec_depend>
   <exec_depend>xacro</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
 
   <export>
     <build_type>ament_python</build_type>

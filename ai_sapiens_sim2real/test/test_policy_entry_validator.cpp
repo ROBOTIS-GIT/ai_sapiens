@@ -67,9 +67,63 @@ TEST(PolicyEntryValidator, DistinguishesRejectionReasonsWithoutAssets)
   const auto tilted = Eigen::Quaternionf(Eigen::AngleAxisf(1.0f, Eigen::Vector3f::UnitX()));
   const auto mismatch = validator.evaluate(behavior, tilted, true);
   EXPECT_EQ(mismatch.reason, EntryRejection::TiltMismatch);
+  EXPECT_EQ(mismatch.closest_candidate, "motion");
+  EXPECT_TRUE(mismatch.policy_name.empty());
   EXPECT_GT(mismatch.tilt_error_deg, mismatch.tilt_limit_deg);
   EXPECT_TRUE(validator.evaluate(behavior, Eigen::Quaternionf::Identity(), true).allowed());
   behavior.kind = BehaviorKind::Damping;
   behavior.mimic = false;
   EXPECT_TRUE(validator.evaluate(behavior, Eigen::Quaternionf::Identity(), false).allowed());
+}
+
+TEST(PolicyEntryValidator, ClosestMatchingMimicWinsWithStableTies)
+{
+  const auto upright = Eigen::Quaternionf::Identity();
+  const Eigen::Quaternionf tilted(Eigen::AngleAxisf(.3f, Eigen::Vector3f::UnitY()));
+  const Eigen::Quaternionf heading(Eigen::AngleAxisf(2.f, Eigen::Vector3f::UnitZ()));
+  PolicyEntryValidator validator({{"first", upright}, {"second", tilted}, {"third", tilted}});
+  StateBehavior target;
+  target.mimic = true;
+  target.orientation_candidates = {"first", "second", "third"};
+  const auto result = validator.evaluate(target, heading * tilted, true);
+  ASSERT_TRUE(result.allowed());
+  EXPECT_EQ(result.policy_name, "second");
+  EXPECT_TRUE(result.closest_candidate.empty());
+  EXPECT_NEAR(result.tilt_error_deg, 0.f, .05f);
+}
+
+TEST(PolicyEntryValidator, OrientationSelectionRequiresValidImuAndMatchingReference)
+{
+  const Eigen::Quaternionf lying(Eigen::AngleAxisf(1.5707963f, Eigen::Vector3f::UnitY()));
+  PolicyEntryValidator validator({{"front", lying}, {"back", lying.conjugate()}});
+  StateBehavior target;
+  target.mimic = true;
+  target.orientation_candidates = {"front", "back"};
+  EXPECT_EQ(validator.evaluate(target, lying, false).reason, EntryRejection::ImuUnusable);
+  EXPECT_EQ(validator.evaluate(target, Eigen::Quaternionf(0, 0, 0, 0), true).reason,
+    EntryRejection::InvalidOrientation);
+  const Eigen::Quaternionf side(Eigen::AngleAxisf(1.5707963f, Eigen::Vector3f::UnitX()));
+  const auto rejected = validator.evaluate(target, side, true);
+  EXPECT_EQ(rejected.reason, EntryRejection::TiltMismatch);
+  EXPECT_NEAR(rejected.tilt_error_deg, 90.f, .01f);
+  EXPECT_TRUE(rejected.policy_name.empty());
+  EXPECT_EQ(rejected.closest_candidate, "front");  // Equal errors keep list order.
+  target.orientation_candidates.push_back("missing");
+  EXPECT_EQ(validator.evaluate(target, lying, true).reason, EntryRejection::MissingReference);
+}
+
+TEST(PolicyEntryValidator, TiltRejectionReportsClosestCandidateWithoutSelectingIt)
+{
+  const Eigen::Quaternionf prone(Eigen::AngleAxisf(1.5707963f, Eigen::Vector3f::UnitY()));
+  const Eigen::Quaternionf leaning(Eigen::AngleAxisf(.5235988f, Eigen::Vector3f::UnitY()));
+  PolicyEntryValidator validator({{"supine", prone.conjugate()}, {"prone", prone}});
+  StateBehavior target;
+  target.mimic = true;
+  target.orientation_candidates = {"supine", "prone"};
+
+  const auto result = validator.evaluate(target, leaning, true);
+  ASSERT_EQ(result.reason, EntryRejection::TiltMismatch);
+  EXPECT_EQ(result.closest_candidate, "prone");
+  EXPECT_NEAR(result.tilt_error_deg, 60.f, .01f);
+  EXPECT_TRUE(result.policy_name.empty());
 }

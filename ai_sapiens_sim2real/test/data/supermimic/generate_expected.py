@@ -136,10 +136,10 @@ def main():
         motion_ends=torch.tensor([len(t)]),
     )
     first = Rotation.from_euler('xyz', [-0.1, 0.2, -0.4]).as_matrix()
-    delta = np.arctan2(
-        Rotation.from_quat(values[0, 3:7]).as_matrix()[1, 0],
-        Rotation.from_quat(values[0, 3:7]).as_matrix()[0, 0],
-    ) - np.arctan2(first[1, 0], first[0, 0])
+    # Deployment rule, not upstream: world-Z twist of the robot-to-reference rotation.
+    # Unlike a difference of x-axis yaws, it stays defined when lying down.
+    relative = Rotation.from_quat(values[0, 3:7]).as_matrix() @ first.T
+    delta = np.arctan2(relative[1, 0] - relative[0, 1], relative[0, 0] + relative[1, 1])
     alignment = Rotation.from_euler('z', delta).as_matrix()
     history = None
     expected = []

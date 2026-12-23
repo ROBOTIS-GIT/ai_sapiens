@@ -35,7 +35,7 @@ ModeController::ModeController(
   service_request_gate_.init();
   initialize_joint_counts();
   configure_mode_runtime(root_config, require_api_heartbeat);
-  enter_initial_state();
+  enter_initial_state(TransitionReason::Initial);
 }
 
 void ModeController::update(const rclcpp::Time & /*time*/, const rclcpp::Duration & /*period*/)
@@ -56,12 +56,7 @@ void ModeController::reset()
   was_teleop_api_mode_requested_ = true;
   previous_teleop_input_ = ModeFsmTeleopInput{};
 
-  const StateRequest initial_state{
-    mode_state_machine_.initial_state_name(),
-    mode_state_machine_.behavior_kind_for_state(mode_state_machine_.initial_state_name()),
-    TransitionReason::Reset};
-
-  enter_state(initial_state);
+  enter_initial_state(TransitionReason::Reset);
 }
 
 std::string ModeController::get_name() const
@@ -97,9 +92,9 @@ void ModeController::apply_state_request(const StateRequest & requested)
     return;
   }
 
-  const auto entry = evaluate_state_entry(requested);
-  if (entry.allowed()) {
-    enter_state(requested);
+  const auto result = evaluate_state_entry(requested);
+  if (result.allowed()) {
+    enter_state({requested, result.policy_name});
     return;
   }
 
@@ -107,7 +102,7 @@ void ModeController::apply_state_request(const StateRequest & requested)
     entry_retry_gate_.reject(make_current_teleop_input().input_code);
   }
 
-  log_entry_rejection(requested, entry);
+  log_entry_rejection(requested, result);
 }
 
 void ModeController::run_active_mode()
@@ -349,7 +344,7 @@ ModeController::StateRequest ModeController::make_keep_current_state_request() c
 ModeController::StateRequest ModeController::resolve_state_request_from_transitions() const
 {
   const auto requested = mode_state_machine_.resolve_state_request_with_trigger_rules(
-    mode_->active_state_name, make_current_teleop_input(), previous_teleop_input_);
+    mode_->active_state_name, make_current_teleop_input(), previous_teleop_input_, time_in_state());
   if (requested) {
     return make_state_request_from_fsm(*requested, TransitionReason::TeleopInputCondition);
   }
@@ -495,14 +490,12 @@ void ModeController::configure_mode_runtime(
   authority_.configure(authority_config_, require_api_heartbeat);
 }
 
-void ModeController::enter_initial_state()
+void ModeController::enter_initial_state(TransitionReason reason)
 {
-  const StateRequest initial_state{
-    mode_state_machine_.initial_state_name(),
-    mode_state_machine_.behavior_kind_for_state(mode_state_machine_.initial_state_name()),
-    TransitionReason::Initial};
-
-  enter_state(initial_state);
+  const auto & name = mode_state_machine_.initial_state_name();
+  const auto & behavior = behavior_for_state(name);
+  const StateRequest initial{name, behavior.kind, reason};
+  enter_state({initial, behavior.policy_name});
 }
 
 ModeController::ModeRequestResult ModeController::set_mode_by_name(
@@ -675,11 +668,6 @@ std::vector<float> ModeController::make_controller_ordered_joint_positions() con
 const StateBehavior & ModeController::behavior_for_state(const std::string & state_name) const
 {
   return mode_state_machine_.behavior_for_state(state_name);
-}
-
-std::string ModeController::policy_for_state(const std::string & state_name) const
-{
-  return mode_state_machine_.policy_for_state(state_name);
 }
 
 BehaviorKind ModeController::behavior_kind_for_state(const std::string & state_name) const
@@ -883,7 +871,7 @@ std::optional<ModeController::StateRequest> ModeController::resolve_teleop_hando
   TransitionReason reason, bool allow_mimic_target) const
 {
   const auto requested = mode_state_machine_.resolve_state_request_by_level_match(
-    mode_->active_state_name, make_current_teleop_input());
+    mode_->active_state_name, make_current_teleop_input(), time_in_state());
   if (!requested) {
     return std::nullopt;
   }
@@ -952,8 +940,7 @@ bool ModeController::is_orientation_unsafe() const
 {
   float limit_angle = 2.0f;
   if (is_mimic_state()) {
-    const auto now = std::chrono::steady_clock::now();
-    if (now - state_enter_time_ < std::chrono::milliseconds(500)) {
+    if (time_in_state() < std::chrono::milliseconds(500)) {
       return false;
     }
 
@@ -987,8 +974,9 @@ void ModeController::log_entry_rejection(
   if (result.reason == EntryRejection::TiltMismatch) {
     RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 1000,
       "[ModeController] entry rejected: active=%s requested=%s reason=%s "
-      "gravity_error=%.1f deg limit=%.1f deg source=%s",
+      "closest_candidate=%.*s gravity_error=%.1f deg limit=%.1f deg source=%s",
       mode_->active_state_name.c_str(), request.name.c_str(), entry_rejection_name(result.reason),
+      static_cast<int>(result.closest_candidate.size()), result.closest_candidate.data(),
       result.tilt_error_deg, result.tilt_limit_deg, transition_reason_name(request.reason));
     return;
   }
@@ -1019,17 +1007,13 @@ bool ModeController::is_transition_allowed(BehaviorKind from, BehaviorKind to) c
   return false;
 }
 
-void ModeController::enter_state(const StateRequest & request)
+void ModeController::commit_state_transition(const ResolvedStateEntry & entry)
 {
-  commit_state_transition(request);
-  enter_requested_mode(request);
-}
-
-void ModeController::commit_state_transition(const StateRequest & request)
-{
+  const auto & request = entry.request;
   current_behavior_kind_ = request.behavior_kind;
   mode_->active_behavior_kind = request.behavior_kind;
   mode_->active_state_name = request.name;
+  mode_->active_policy_name = entry.policy_name;
 
   record_transition_reason(request.reason);
 
@@ -1042,17 +1026,19 @@ void ModeController::commit_state_transition(const StateRequest & request)
   mark_transition_log_pending();
 }
 
-void ModeController::enter_requested_mode(const StateRequest & request)
+void ModeController::enter_state(const ResolvedStateEntry & entry)
 {
-  switch (request.behavior_kind) {
+  commit_state_transition(entry);
+  switch (entry.request.behavior_kind) {
     case BehaviorKind::Damping:
-      enter_damping_state(request);
+      enter_damping_state(entry.request);
       break;
     case BehaviorKind::Posture:
-      enter_posture_state(request);
+      enter_posture_state(entry.request);
       break;
     case BehaviorKind::Policy:
-      enter_policy_state(request);
+      // PolicyRuntime::enter installs gains and defaults before the first command is published.
+      requests_->action_limit_exceeded = false;
       break;
   }
 }
@@ -1064,7 +1050,6 @@ void ModeController::apply_emergency_damping()
 
 void ModeController::enter_damping_state(const StateRequest & request)
 {
-  mode_->active_policy_name.clear();
   requests_->damping = false;
   requests_->action_limit_exceeded = false;
 
@@ -1085,8 +1070,6 @@ void ModeController::enter_posture_state(const StateRequest & request)
 {
   const auto & behavior = behavior_for_state(request.name);
 
-  mode_->active_policy_name.clear();
-
   output_->position_limits.assign(controller_joint_count_, std::nullopt);
   std::fill(output_->feedforward.begin(), output_->feedforward.end(), 0.0f);
   output_->command.stiffness = behavior.stiffness;
@@ -1098,14 +1081,6 @@ void ModeController::enter_posture_state(const StateRequest & request)
   posture_start_time_ = std::chrono::steady_clock::now();
 
   run_posture();
-}
-
-void ModeController::enter_policy_state(const StateRequest & request)
-{
-  // Gains and defaults are installed by PolicyRuntime::enter on the same tick
-  // (via the zero-period transition pass) before any command is published.
-  mode_->active_policy_name = policy_for_state(request.name);
-  requests_->action_limit_exceeded = false;
 }
 
 void ModeController::record_transition_reason(TransitionReason reason)
