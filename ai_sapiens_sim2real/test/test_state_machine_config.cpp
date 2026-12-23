@@ -562,7 +562,9 @@ state_behaviors:
 
   EXPECT_TRUE(request(0s));
   const auto at_deadline = request(1s);
-  ASSERT_TRUE(at_deadline);
+  if (!at_deadline) {
+    FAIL() << "at_deadline has no state request";
+  }
   EXPECT_EQ(at_deadline->name, "Velocity");
   EXPECT_FALSE(request(1s + 1ns));
   EXPECT_TRUE(runtime.resolve_state_request_by_level_match("LieDown", velocity, 1s));
@@ -570,7 +572,9 @@ state_behaviors:
   EXPECT_TRUE(runtime.resolve_state_request_by_level_match("Squat", velocity, 10s));
   const auto damping = runtime.resolve_state_request_with_trigger_rules(
     "LieDown", {true, 1, 0}, velocity, 10s);
-  ASSERT_TRUE(damping);
+  if (!damping) {
+    FAIL() << "damping has no state request";
+  }
   EXPECT_EQ(damping->name, "Damping");
 }
 
@@ -611,11 +615,15 @@ state_behaviors:
   const ai_sapiens_sim2real::ModeFsmTeleopInput unknown{true, 4, 999};
   const auto first = runtime.resolve_state_request_with_trigger_rules(
     "Walk", motion, neutral, 0s);
-  ASSERT_TRUE(first);
+  if (!first) {
+    FAIL() << "first has no state request";
+  }
   EXPECT_EQ(first->name, "Squat");
   const auto second = runtime.resolve_state_request_with_trigger_rules(
     "Walk", unknown, neutral, 0s);
-  ASSERT_TRUE(second);
+  if (!second) {
+    FAIL() << "second has no state request";
+  }
   EXPECT_EQ(second->name, "Walk");
   EXPECT_FALSE(runtime.resolve_state_request_with_trigger_rules("Walk", motion, motion, 0s));
   EXPECT_FALSE(runtime.resolve_state_request_by_level_match("Walk", unknown, 2s));
