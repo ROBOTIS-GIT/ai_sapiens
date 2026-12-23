@@ -111,6 +111,35 @@ def test_ankle_pitch_motor_configuration(model, offsets):
 
 
 @pytest.mark.parametrize('model', ['k1_rev1', 'k1_rev2', 'k1_rev3'])
+def test_physical_channel_timing(model):
+    """Reserve extra IMU response time without changing the other five channels."""
+    with patch.object(xacro.substitution_args, '_eval_find',
+                      side_effect=lambda name: str(PACKAGE.parent / name)):
+        xml = xacro.process_file(str(PACKAGE / 'urdf' / model / 'k1.urdf.xacro'))
+    channels = ET.fromstring(xml.toxml()).findall('ros2_control')
+    assert len(channels) == 6
+    ports = {
+        'k1_right_arm': 5001, 'k1_left_arm': 5002,
+        'k1_left_leg': 5003, 'k1_right_leg': 5004,
+        'k1_imu': 5005, 'k1_hat': 5006,
+    }
+    assert {channel.get('name') for channel in channels} == set(ports)
+    for channel in channels:
+        assert channel.get('is_async') == 'false'
+        assert channel.get('rw_rate') == '1000'
+        params = {p.get('name'): p.text for p in channel.findall('hardware/param')}
+        port = ports[channel.get('name')]
+        assert params['port_name'] == f'dynamixel-hub-udp:192.168.200.200:{port}'
+        assert params['dynamixel_hub_service_id'] == '200'
+        assert params.get('optimized_sync_read_return_delay_us', '0') == '0'
+        assert params.get('optimized_sync_read_transport_us', '0') == '0'
+        assert params['optimized_sync_read_period_us'] == '1000'
+        assert params['optimized_sync_read_rx_timeout_us'] == '800'
+        expected = '-200' if channel.get('name') == 'k1_imu' else '-40'
+        assert params['optimized_sync_read_timeout_margin_us'] == expected
+
+
+@pytest.mark.parametrize('model', ['k1_rev1', 'k1_rev2', 'k1_rev3'])
 @pytest.mark.parametrize('sim_mujoco', ['true', 'false'])
 def test_lower_body_goal_torque_interfaces(model, sim_mujoco):
     """Expose Goal Torque once per lower-body motor as a command on each K1 revision."""

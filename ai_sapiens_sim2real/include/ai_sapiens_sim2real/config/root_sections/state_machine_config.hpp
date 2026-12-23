@@ -17,7 +17,9 @@
 #ifndef AI_SAPIENS_SIM2REAL__CONFIG__ROOT_SECTIONS__STATE_MACHINE_CONFIG_HPP_
 #define AI_SAPIENS_SIM2REAL__CONFIG__ROOT_SECTIONS__STATE_MACHINE_CONFIG_HPP_
 
+#include <chrono>
 #include <functional>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -42,6 +44,7 @@ struct ModeTransition
   ModeConditionTrigger trigger{ModeConditionTrigger::Level};
   std::string target_state;
   std::string selector_name;
+  std::optional<std::chrono::duration<double>> within;
 };
 
 struct ModeState

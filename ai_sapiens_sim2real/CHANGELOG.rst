@@ -2,6 +2,17 @@
 Changelog for package ai_sapiens_sim2real
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.8.0 (2026-12-23)
+------------------
+* Added ``select_by_orientation`` for Mimic motions. K1 selector 200 chooses
+  the closest get-up motion at entry if the starting tilt is within 35 degrees.
+* Added face-down and face-up lie-down motions on selectors 201 and 202.
+  Both finish in Damping. The new ``within`` setting allows a teleop return
+  to Velocity for the first 3 and 4 seconds, respectively.
+* Improved initial yaw alignment in BlinkMimic and SuperMimic.
+* Added validation for duplicate names in ``state_behaviors``.
+* Contributors: Kiwoong Park
+
 0.7.1 (2026-12-08)
 ------------------
 * Raised the K1 teleop input timeout from 5 to 300 seconds before the

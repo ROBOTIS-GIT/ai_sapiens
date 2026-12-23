@@ -22,8 +22,11 @@
 #include <cmath>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <vector>
+
 #include "ai_sapiens_sim2real/config/root_sections/state_behaviors_config.hpp"
 #include "ai_sapiens_sim2real/policy/mimic/mimic_entry_guard.hpp"
 
@@ -46,6 +49,9 @@ struct PolicyEntryResult
   EntryRejection reason{EntryRejection::None};
   float tilt_error_deg{std::numeric_limits<float>::quiet_NaN()};
   float tilt_limit_deg{kMimicEntryTiltLimitDeg};
+  // Both names borrow storage from the configured behavior.
+  std::string_view policy_name{};  // Copied by ModeController only on successful entry.
+  std::string_view closest_candidate{};  // Diagnostic only on tilt mismatch.
   bool allowed() const {return reason == EntryRejection::None;}
 };
 
@@ -78,11 +84,43 @@ public:
       return {EntryRejection::ImuUnusable};
     }
 
-    if (!behavior.mimic) {
-      return {};
+    if (behavior.selects_by_orientation()) {
+      return select_closest_mimic(behavior.orientation_candidates, orientation);
     }
+    if (behavior.is_concrete_mimic()) {
+      return evaluate_mimic(behavior.policy_name, orientation);
+    }
+    return allow_entry(behavior.policy_name);
+  }
 
-    const auto reference = references_.find(behavior.policy_name);
+private:
+  static PolicyEntryResult allow_entry(
+    std::string_view name, float tilt_error_deg = std::numeric_limits<float>::quiet_NaN())
+  {
+    return {EntryRejection::None, tilt_error_deg, kMimicEntryTiltLimitDeg, name};
+  }
+
+  PolicyEntryResult select_closest_mimic(
+    const std::vector<std::string> & candidates, const Eigen::Quaternionf & orientation) const
+  {
+    // Keep YAML order on ties and report the closest error if no candidate matches.
+    PolicyEntryResult best{EntryRejection::TiltMismatch, std::numeric_limits<float>::infinity()};
+    for (const auto & name : candidates) {
+      const auto result = evaluate_mimic(name, orientation);
+      if (!result.allowed() && result.reason != EntryRejection::TiltMismatch) {
+        return result;
+      }
+      if (result.tilt_error_deg < best.tilt_error_deg) {
+        best = result;
+      }
+    }
+    return best;
+  }
+
+  PolicyEntryResult evaluate_mimic(
+    const std::string & name, const Eigen::Quaternionf & orientation) const
+  {
+    const auto reference = references_.find(name);
     if (reference == references_.end()) {
       return {EntryRejection::MissingReference};
     }
@@ -92,11 +130,14 @@ public:
       return {EntryRejection::InvalidOrientation};
     }
 
-    return {check.allowed ? EntryRejection::None : EntryRejection::TiltMismatch,
-      check.tilt_error_deg};
+    if (!check.allowed) {
+      PolicyEntryResult rejected{EntryRejection::TiltMismatch, check.tilt_error_deg};
+      rejected.closest_candidate = name;
+      return rejected;
+    }
+    return allow_entry(name, check.tilt_error_deg);
   }
 
-private:
   References references_;
 };
 }  // namespace ai_sapiens_sim2real

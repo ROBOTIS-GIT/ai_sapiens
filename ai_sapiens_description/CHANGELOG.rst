@@ -2,6 +2,13 @@
 Changelog for package ai_sapiens_description
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.8.0 (2026-12-23)
+------------------
+* Configured all six K1 channels for synchronous 1 kHz operation over
+  DYNAMIXEL Hub UDP on rev1, rev2 and rev3.
+* Added baud rate verification and adjusted read timing for the IMU.
+* Contributors: Woojin Wie, Wonho Yun
+
 0.7.1 (2026-12-08)
 ------------------
 * Configured field weakening on all 23 joint actuators for K1 rev1, rev2,

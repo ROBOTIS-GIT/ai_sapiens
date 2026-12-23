@@ -15,6 +15,9 @@
 #
 # Author: Woojin Wie
 
+import os
+from pathlib import Path
+
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler
 from launch.conditions import IfCondition
@@ -23,6 +26,30 @@ from launch.substitutions import Command, FindExecutable, LaunchConfiguration, P
 from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
+
+
+def _control_cpu(value, mock):
+    """Select a CPU for the controller manager update thread only."""
+    if value == 'none':
+        return None
+    if value == 'auto':
+        if mock:
+            return None
+        try:
+            model = Path('/proc/device-tree/model').read_bytes()
+            if model.startswith(b'NVIDIA Jetson Orin NX') and 2 in os.sched_getaffinity(0):
+                return 2
+        except (AttributeError, OSError):
+            # Auto placement must not prevent startup on other hosts or restricted containers.
+            return None
+        return None
+    try:
+        allowed = os.sched_getaffinity(0)
+    except (AttributeError, OSError) as exc:
+        raise ValueError('control_cpu cannot verify the allowed CPU set') from exc
+    if not value.isdecimal() or int(value) not in allowed:
+        raise ValueError(f'control_cpu must be auto, none or an allowed CPU ID, got {value!r}')
+    return int(value)
 
 
 def generate_launch_description():
@@ -36,6 +63,10 @@ def generate_launch_description():
         DeclareLaunchArgument('model', default_value='k1_rev3',
                               choices=['k1_rev1', 'k1_rev2', 'k1_rev3'],
                               description='Model name.'),
+        DeclareLaunchArgument(
+            'control_cpu', default_value='auto',
+            description='1 kHz loop CPU. auto selects CPU 2 on physical Orin NX, '
+                        'none keeps the inherited affinity, or choose an allowed CPU ID.'),
         DeclareLaunchArgument('ankle_torque_guard', default_value='true',
                               choices=['true', 'false'],
                               description='Apply angle-dependent ankle pitch torque limits.'),
@@ -83,6 +114,11 @@ def launch_setup(context):
         f'{model.perform(context)}.yaml',
     ])
     manager_parameters = [robot_description, controller_manager_config, safety_profile]
+    control_cpu = _control_cpu(
+        LaunchConfiguration('control_cpu').perform(context),
+        IfCondition(use_mock_hardware).evaluate(context))
+    if control_cpu is not None:
+        manager_parameters.append({'cpu_affinity': control_cpu})
     if not guarded:
         manager_parameters.append({
             'safety_controller.node_options_args': [

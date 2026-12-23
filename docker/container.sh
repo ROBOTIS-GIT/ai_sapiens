@@ -36,7 +36,7 @@ start_container() {
     # docker compose -f "${SCRIPT_DIR}/docker-compose.yml" pull
 
     # Run docker-compose
-    docker compose -f "${SCRIPT_DIR}/docker-compose.yml" up -d --build
+    docker compose -f "${SCRIPT_DIR}/docker-compose.yml" up -d
 }
 
 # Function to enter the container

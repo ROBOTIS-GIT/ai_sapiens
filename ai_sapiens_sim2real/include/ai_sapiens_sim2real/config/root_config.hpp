@@ -99,7 +99,7 @@ private:
   std::shared_ptr<MotionSource> get_or_create_motion_source(
     const std::filesystem::path & motion_file, float fps) const;
   PolicyBehavior read_policy_behavior(
-    const std::string & name, const YAML::Node & behavior_node) const;
+    const StateBehavior & state_behavior, const YAML::Node & behavior_node) const;
   YAML::Node behavior_node_with_mimic_defaults(const YAML::Node & behavior_node) const;
   std::optional<float> read_mimic_time_end(const YAML::Node & node) const;
   std::string read_mimic_on_complete(const YAML::Node & node) const;

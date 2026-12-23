@@ -14,6 +14,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -165,6 +166,50 @@ TEST_F(BlinkMimic, RejectedInitialSampleDoesNotKeepYawAlignment)
         EXPECT_NEAR(recovered[i], clean[i], 1e-6) << "index=" << i;
       }
     }
+  }
+}
+
+TEST_F(BlinkMimic, LyingEntryAlignmentIsContinuousAcrossVerticalPitch)
+{
+  for (const float side : {-1.f, 1.f}) {  // supine, prone
+    const auto pose = [side](float yaw, float pitch_deg) {
+        return Eigen::Quaternionf(Eigen::AngleAxisf(yaw, Eigen::Vector3f::UnitZ()) *
+                 Eigen::AngleAxisf(side * pitch_deg * static_cast<float>(M_PI) / 180.f,
+                 Eigen::Vector3f::UnitY()));
+      };
+    const auto reference = pose(.7f, 86.f);
+    const auto path = std::filesystem::temp_directory_path() /
+      (side < 0 ? "blinkmimic-supine.csv" : "blinkmimic-prone.csv");
+    {
+      std::ofstream csv(path);
+      csv << "x,y,z,qx,qy,qz,qw,left_hip_roll_joint,right_hip_roll_joint\n";
+      for (int i = 0; i < 20; ++i) {
+        csv << "0,0,0.1," << reference.x() << ',' << reference.y() << ',' << reference.z() <<
+          ',' << reference.w() << ",0,0\n";
+      }
+    }
+    mimic.motion_file = path;
+    mimic.source = std::make_shared<MotionSource>(path.string(), 50.f, config.policy_joints());
+
+    for (const float heading : {0.f, 1.9f, -2.8f}) {
+      SCOPED_TRACE(::testing::Message() << "side=" << side << " heading=" << heading);
+      const auto observe = [&](float pitch_deg) {
+          data.sensors.orientation = pose(heading, pitch_deg);
+          BlinkMimicObservation observation(config, mimic, config.policy_joints(), &data);
+          observation.reset();
+          return observation.compute();
+        };
+      const auto matched = observe(86.f);
+      const auto below = observe(89.9f);
+      const auto above = observe(90.1f);
+      ASSERT_EQ(below.size(), above.size());
+      for (size_t i = 0; i < below.size(); ++i) {
+        EXPECT_NEAR(below[i], above[i], .005f) << "index=" << i;
+        // Only the real 4.1 deg tilt error may remain, whatever the robot heading.
+        EXPECT_NEAR(above[i], matched[i], .08f) << "index=" << i;
+      }
+    }
+    std::filesystem::remove(path);
   }
 }
 

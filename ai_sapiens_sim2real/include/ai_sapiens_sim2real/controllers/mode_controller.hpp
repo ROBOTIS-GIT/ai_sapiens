@@ -25,6 +25,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <rclcpp/rclcpp.hpp>
@@ -144,6 +145,13 @@ private:
     TransitionReason reason{TransitionReason::KeepCurrentState};
   };
 
+  // A synchronous view of the request and its resolved policy (empty for non-policy states).
+  struct ResolvedStateEntry
+  {
+    const StateRequest & request;
+    std::string_view policy_name;
+  };
+
   // A state selection plus the request slots apply() must consume after using it.
   struct StateResolution
   {
@@ -192,7 +200,7 @@ private:
   void configure_mode_runtime(const RootConfig & root_config, bool require_api_heartbeat);
   void update_entry_retry_gate();
   void log_entry_rejection(const StateRequest & request, const PolicyEntryResult & result) const;
-  void enter_initial_state();
+  void enter_initial_state(TransitionReason reason);
 
   bool is_api_request_available() const;
   bool is_service_request_executable(const StateRequest & request) const;
@@ -207,7 +215,6 @@ private:
   std::vector<float> make_controller_ordered_joint_positions() const;
 
   const StateBehavior & behavior_for_state(const std::string & state_name) const;
-  std::string policy_for_state(const std::string & state_name) const;
   BehaviorKind behavior_kind_for_state(const std::string & state_name) const;
 
   std::optional<StateRequest> resolve_state_request_from_name(
@@ -288,18 +295,22 @@ private:
     return authority_.is_warmup_finished();
   }
 
+  std::chrono::steady_clock::duration time_in_state() const
+  {
+    return std::chrono::steady_clock::now() - state_enter_time_;
+  }
+
   bool is_mimic_state() const;
   bool is_orientation_unsafe() const;
   PolicyEntryResult evaluate_state_entry(const StateRequest & request) const;
   bool is_transition_allowed(BehaviorKind from, BehaviorKind to) const;
 
   // State entry/run paths update SharedControlData without blocking the realtime loop.
-  void enter_state(const StateRequest & request);
-  void commit_state_transition(const StateRequest & request);
-  void enter_requested_mode(const StateRequest & request);
+  // Commit the selected policy together with the state, including on startup and reset.
+  void enter_state(const ResolvedStateEntry & entry);
+  void commit_state_transition(const ResolvedStateEntry & entry);
   void enter_damping_state(const StateRequest & request);
   void enter_posture_state(const StateRequest & request);
-  void enter_policy_state(const StateRequest & request);
   void record_transition_reason(TransitionReason reason);
   void mark_transition_log_pending();
 
