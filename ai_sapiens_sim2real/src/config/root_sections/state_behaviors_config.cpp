@@ -18,8 +18,10 @@
 
 #include <array>
 #include <cmath>
+#include <initializer_list>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 
@@ -90,6 +92,15 @@ constexpr std::array<BehaviorKindSpec, 4> kBehaviorKindSpecs{{
   {"mimic", BehaviorKind::Policy, true},
 }};
 
+std::string join_message(std::initializer_list<std::string_view> parts)
+{
+  std::string message;
+  for (const auto part : parts) {
+    message += part;
+  }
+  return message;
+}
+
 void validate_orientation_selector_fields(
   const YAML::Node & node, const std::string & behavior_path)
 {
@@ -97,11 +108,12 @@ void validate_orientation_selector_fields(
   for (const auto & item : node) {
     const auto field = item.first.as<std::string>();
     if (field != "kind" && field != "select_by_orientation") {
-      throw std::runtime_error(
-        behavior_path + "." + field + " cannot be combined with select_by_orientation");
+      const auto field_path = join_message({behavior_path, ".", field});
+      throw std::runtime_error(field_path + " cannot be combined with select_by_orientation");
     }
     if (!seen.insert(field).second) {
-      throw std::runtime_error(behavior_path + " has duplicate field '" + field + "'");
+      throw std::runtime_error(
+        join_message({behavior_path, " has duplicate field '", field, "'"}));
     }
   }
 }
@@ -143,13 +155,16 @@ void StateBehaviorsConfig::validate_orientation_candidates() const
     for (const auto & candidate : behavior.orientation_candidates) {
       const auto * target = find_behavior(candidate);
       if (!target) {
-        throw std::runtime_error(path + " references unknown behavior '" + candidate + "'");
+        throw std::runtime_error(
+          join_message({path, " references unknown behavior '", candidate, "'"}));
       }
       if (!target->is_concrete_mimic()) {
-        throw std::runtime_error(path + " requires a concrete mimic, got '" + candidate + "'");
+        throw std::runtime_error(
+          join_message({path, " requires a concrete mimic, got '", candidate, "'"}));
       }
       if (!seen.insert(candidate).second) {
-        throw std::runtime_error(path + " has duplicate candidate '" + candidate + "'");
+        throw std::runtime_error(
+          join_message({path, " has duplicate candidate '", candidate, "'"}));
       }
     }
   }

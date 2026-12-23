@@ -177,6 +177,6 @@ TEST(InputGapState, RejectsInvalidExpectedRates)
 {
   EXPECT_THROW(InputGapState(0.0), std::invalid_argument);
   EXPECT_THROW(InputGapState(-1.0), std::invalid_argument);
-  EXPECT_THROW(InputGapState(std::numeric_limits<double>::infinity()), std::invalid_argument);
-  EXPECT_THROW(InputGapState(std::numeric_limits<double>::quiet_NaN()), std::invalid_argument);
+  EXPECT_THROW(InputGapState{std::numeric_limits<double>::infinity()}, std::invalid_argument);
+  EXPECT_THROW(InputGapState{std::numeric_limits<double>::quiet_NaN()}, std::invalid_argument);
 }
