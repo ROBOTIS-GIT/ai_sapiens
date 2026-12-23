@@ -14,6 +14,7 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
@@ -164,6 +165,16 @@ void expect_teleop_timeouts_rejected(
   } catch (const std::runtime_error & error) {
     EXPECT_NE(std::string(error.what()).find(expected_error), std::string::npos)
       << error.what();
+  }
+}
+
+void expect_behavior_error(const YAML::Node & config, const std::string & expected_error)
+{
+  try {
+    StateBehaviorsConfig::from_yaml(config, SharedControlData{});
+    FAIL() << "Expected error: " << expected_error;
+  } catch (const std::runtime_error & error) {
+    EXPECT_NE(std::string(error.what()).find(expected_error), std::string::npos) << error.what();
   }
 }
 
@@ -512,6 +523,116 @@ state_behaviors:
   EXPECT_FALSE(runtime.is_mimic_state("Velocity"));
 }
 
+TEST(ModeStateMachine, ExpiredOverrideDoesNotFallBackToParentForTeleopOrHandoff)
+{
+  using namespace std::chrono_literals;
+  const auto config =
+    load_config(
+    R"(
+teleop_conditions:
+  VelocityRequested: {input_code: 3}
+  DampingRequested: {input_code: 1}
+state_machine:
+  initial: Damping
+  states:
+    Damping: {run: damping}
+    Velocity: {run: walk}
+    Motion:
+      abstract: true
+      transitions:
+        - {when: VelocityRequested, to: Velocity}
+        - {when: DampingRequested, to: Damping}
+    LieDown:
+      parent: Motion
+      run: lie_down
+      transitions:
+        - {when: VelocityRequested, to: Velocity, within: 1.0}
+    Squat: {parent: Motion, run: squat}
+state_behaviors:
+  damping: {kind: damping, damping: {values: [0.0]}}
+  walk: {kind: policy, asset: test/walk}
+  lie_down: {kind: mimic, asset: test/lie_down}
+  squat: {kind: mimic, asset: test/squat}
+)");
+  const auto runtime = make_runtime(config);
+  const ai_sapiens_sim2real::ModeFsmTeleopInput velocity{true, 3, 0};
+  const auto request = [&](std::chrono::nanoseconds elapsed) {
+      return runtime.resolve_state_request_with_trigger_rules("LieDown", velocity, {}, elapsed);
+    };
+
+  EXPECT_TRUE(request(0s));
+  const auto at_deadline = request(1s);
+  ASSERT_TRUE(at_deadline);
+  EXPECT_EQ(at_deadline->name, "Velocity");
+  EXPECT_FALSE(request(1s + 1ns));
+  EXPECT_TRUE(runtime.resolve_state_request_by_level_match("LieDown", velocity, 1s));
+  EXPECT_FALSE(runtime.resolve_state_request_by_level_match("LieDown", velocity, 1s + 1ns));
+  EXPECT_TRUE(runtime.resolve_state_request_by_level_match("Squat", velocity, 10s));
+  const auto damping = runtime.resolve_state_request_with_trigger_rules(
+    "LieDown", {true, 1, 0}, velocity, 10s);
+  ASSERT_TRUE(damping);
+  EXPECT_EQ(damping->name, "Damping");
+}
+
+TEST(ModeStateMachine, ClosestWhenOverridesAllAncestorsAndPreservesLocalOrder)
+{
+  using namespace std::chrono_literals;
+  const auto config =
+    load_config(
+    R"(
+teleop_conditions:
+  MotionRequested: {input_code: 4}
+selectors:
+  motions: {table: {200: Squat}}
+state_machine:
+  initial: Damping
+  states:
+    Damping: {run: damping}
+    Default:
+      abstract: true
+      transitions:
+        - {when: MotionRequested, to: Damping}
+    Group:
+      abstract: true
+      parent: Default
+      transitions:
+        - {when: MotionRequested, trigger: edge, select: motions}
+        - {when: MotionRequested, trigger: edge, to: Walk, within: 1.0}
+    Walk: {parent: Group, run: walk}
+    Squat: {run: squat}
+state_behaviors:
+  damping: {kind: damping, damping: {values: [0.0]}}
+  walk: {kind: policy, asset: test/walk}
+  squat: {kind: mimic, asset: mimic/squat}
+)");
+  const auto runtime = make_runtime(config);
+  const ai_sapiens_sim2real::ModeFsmTeleopInput neutral{true, 0, 0};
+  const ai_sapiens_sim2real::ModeFsmTeleopInput motion{true, 4, 200};
+  const ai_sapiens_sim2real::ModeFsmTeleopInput unknown{true, 4, 999};
+  const auto first = runtime.resolve_state_request_with_trigger_rules(
+    "Walk", motion, neutral, 0s);
+  ASSERT_TRUE(first);
+  EXPECT_EQ(first->name, "Squat");
+  const auto second = runtime.resolve_state_request_with_trigger_rules(
+    "Walk", unknown, neutral, 0s);
+  ASSERT_TRUE(second);
+  EXPECT_EQ(second->name, "Walk");
+  EXPECT_FALSE(runtime.resolve_state_request_with_trigger_rules("Walk", motion, motion, 0s));
+  EXPECT_FALSE(runtime.resolve_state_request_by_level_match("Walk", unknown, 2s));
+}
+
+TEST(StateMachineConfigValidation, RejectsInvalidTransitionWindows)
+{
+  auto yaml = YAML::Load(root_config_with_authority(""));
+  auto transitions = yaml["state_machine"]["states"]["Velocity"]["transitions"];
+  transitions.push_back(YAML::Load("{when: DampingRequested, to: Damping}"));
+  for (const auto * value : {"0", "-1", ".nan", ".inf", "null", "abc", "[]"}) {
+    SCOPED_TRACE(value);
+    transitions[0]["within"] = YAML::Load(value);
+    EXPECT_THROW(load_config(YAML::Dump(yaml)), std::runtime_error);
+  }
+}
+
 TEST(StateMachineConfigValidation, ResolvesDampingIndependentlyOfInitialState)
 {
   auto yaml = YAML::Load(root_config_with_authority(""));
@@ -702,4 +823,71 @@ TEST(RootConfig, NestedYamlErrorKeepsTheOriginalFileAndParserLocation)
     EXPECT_EQ(message.find("outer.yaml"), std::string::npos);
   }
   std::filesystem::remove(path);
+}
+
+TEST(StateBehaviorsConfig, RejectsDuplicatePolicyAndMimicNamesBeforeResolvingCandidates)
+{
+  const auto config =
+    YAML::Load(
+    R"(
+state_behaviors:
+  get_up: {kind: mimic, select_by_orientation: [front, back]}
+  front: {kind: policy, asset: test/walk}
+  front: {kind: mimic, asset: test/front}
+  back: {kind: mimic, asset: test/back}
+)");
+  expect_behavior_error(config, "duplicate behavior 'front'");
+}
+
+TEST(StateBehaviorsConfig, OrientationSelectionRequiresDistinctConcreteMimics)
+{
+  const auto config =
+    YAML::Load(
+    R"(
+state_behaviors:
+  get_up: {kind: mimic, select_by_orientation: [front, back]}
+  front: {kind: mimic, asset: test/front}
+  back: {kind: mimic, asset: test/back}
+  walk: {kind: policy, asset: test/walk}
+)");
+  ASSERT_NO_THROW(StateBehaviorsConfig::from_yaml(config, SharedControlData{}));
+  const auto expect_invalid = [&](const char * selector, const char * error) {
+      auto document = YAML::Clone(config);
+      document["state_behaviors"]["get_up"] = YAML::Load(selector);
+      expect_behavior_error(document, error);
+    };
+  expect_invalid("{kind: mimic, select_by_orientation: []}", "must not be empty");
+  expect_invalid("{kind: mimic, select_by_orientation: front}", "must be a sequence");
+  expect_invalid("{kind: mimic, select_by_orientation: [front, missing]}",
+    "unknown behavior 'missing'");
+  expect_invalid("{kind: mimic, select_by_orientation: [front, walk]}",
+    "requires a concrete mimic, got 'walk'");
+  expect_invalid("{kind: mimic, select_by_orientation: [front, front]}",
+    "duplicate candidate 'front'");
+  expect_invalid("{kind: mimic, select_by_orientation: [front, get_up]}",
+    "requires a concrete mimic, got 'get_up'");
+  expect_invalid("{kind: mimic, select_by_orientation: [front, back], asset: test/conflict}",
+    "get_up.asset cannot be combined with select_by_orientation");
+  expect_invalid("{kind: policy, select_by_orientation: [front, back]}", "requires kind: mimic");
+  expect_invalid("{kind: mimic, select_by_orientation: [front], select_by_orientation: [back]}",
+    "duplicate field 'select_by_orientation'");
+}
+
+TEST(StateMachineConfig, OrientationSelectionCannotBypassImuCheckAtStartup)
+{
+  const auto config =
+    R"(
+teleop_conditions: {DampingRequested: {input_code: 1}}
+state_machine:
+  initial: GetUp
+  states:
+    Damping: {run: damping}
+    GetUp: {run: get_up}
+state_behaviors:
+  damping: {kind: damping, damping: {values: [1.0]}}
+  get_up: {kind: mimic, select_by_orientation: [front, back]}
+  front: {kind: mimic, asset: test/front}
+  back: {kind: mimic, asset: test/back}
+)";
+  EXPECT_THROW(load_config(config), std::runtime_error);
 }

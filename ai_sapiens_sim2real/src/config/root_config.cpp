@@ -145,16 +145,6 @@ AuthorityConfig read_authority_config(const YAML::Node & document)
   return config;
 }
 
-bool is_policy_behavior_kind(const std::string & kind)
-{
-  return kind == "policy" || kind == "mimic";
-}
-
-bool is_mimic_behavior(const YAML::Node & behavior_node)
-{
-  return behavior_node["kind"].as<std::string>() == "mimic";
-}
-
 void require_positive_finite_timeout(double timeout, const std::string & path)
 {
   if (!std::isfinite(timeout) || timeout <= 0.0) {
@@ -274,14 +264,10 @@ std::vector<RootConfig::PolicyBehavior> RootConfig::policy_behaviors() const
       std::vector<PolicyBehavior> behaviors;
       for (const auto & item : document_["state_behaviors"]) {
         const std::string name = item.first.as<std::string>();
-        const auto behavior_node = item.second;
-        const auto kind_node = behavior_node["kind"];
-        const std::string kind = kind_node ? kind_node.as<std::string>() : "";
-        if (!is_policy_behavior_kind(kind)) {
-          continue;
+        const auto & behavior = state_behaviors_config_.require_behavior(name);
+        if (behavior.has_policy_asset()) {
+          behaviors.push_back(read_policy_behavior(behavior, item.second));
         }
-
-        behaviors.push_back(read_policy_behavior(name, behavior_node));
       }
 
       return behaviors;
@@ -289,9 +275,10 @@ std::vector<RootConfig::PolicyBehavior> RootConfig::policy_behaviors() const
 }
 
 RootConfig::PolicyBehavior RootConfig::read_policy_behavior(
-  const std::string & name,
+  const StateBehavior & state_behavior,
   const YAML::Node & behavior_node) const
 {
+  const auto & name = state_behavior.policy_name;
   PolicyBehavior behavior;
   behavior.name = name;
   behavior.action_transition = resolve_action_transition_config(
@@ -300,7 +287,7 @@ RootConfig::PolicyBehavior RootConfig::read_policy_behavior(
   behavior.policy_path = behavior_policy_path(behavior_node, name);
   behavior.sim2real_config_path = behavior_sim2real_config_path(behavior_node, name);
 
-  if (is_mimic_behavior(behavior_node)) {
+  if (state_behavior.is_concrete_mimic()) {
     behavior.mimic = build_mimic_behavior(name, behavior_node);
   }
 

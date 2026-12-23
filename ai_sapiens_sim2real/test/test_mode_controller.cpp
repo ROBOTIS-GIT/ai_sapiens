@@ -17,9 +17,12 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <set>
 #include <string>
 
 #include <rclcpp/rclcpp.hpp>
+#include <rcpputils/filesystem_helper.hpp>
+#include <rcpputils/scope_exit.hpp>
 
 #include "ai_sapiens_sim2real/config/root_config.hpp"
 #include "ai_sapiens_sim2real/controllers/mode_controller.hpp"
@@ -32,13 +35,19 @@ constexpr uint16_t kReadyPoseInputCode = 2U;
 constexpr uint16_t kVelocityInputCode = 3U;
 constexpr uint16_t kMimicInputCode = 4U;
 constexpr uint16_t kMimicSquatSelectorCode = 200U;
+constexpr uint16_t kGetUpSelectorCode = 203U;
+const Eigen::Quaternionf kSupine(Eigen::AngleAxisf(-1.5707963f, Eigen::Vector3f::UnitY()));
+const Eigen::Quaternionf kProne = kSupine.conjugate();
 
 std::filesystem::path write_root_config(
   bool prefer_teleop = true, const std::string & initial = "Damping")
 {
+  static const auto directory = rcpputils::fs::create_temp_directory("mode_controller_test_");
+  static const auto cleanup = rcpputils::make_scope_exit([] {
+        rcpputils::fs::remove_all(directory);
+      });
   static int index = 0;
-  const auto path = std::filesystem::temp_directory_path() /
-    ("ai_sapiens_sim2real_mode_controller_test_" + std::to_string(++index) + ".yaml");
+  const auto path = std::filesystem::path(directory.string()) / (std::to_string(++index) + ".yaml");
   const auto motion_path = path.string() + ".csv";
   std::ofstream(motion_path) << "0,0,0,0,0,0,1,0\n0,0,0,0,0,0,1,0\n";
 
@@ -145,15 +154,37 @@ state_behaviors:
   return path;
 }
 
+std::filesystem::path write_get_up_config()
+{
+  const auto path = write_root_config();
+  auto root = YAML::LoadFile(path.string());
+  root["selectors"]["mimic_selector"]["table"][kGetUpSelectorCode] = "MimicGetUp";
+  root["state_machine"]["states"]["MimicGetUp"] = YAML::Load("{parent: Mimic, run: get_up}");
+  auto behaviors = root["state_behaviors"];
+  behaviors["get_up"] = YAML::Load("{kind: mimic, select_by_orientation: [supine, prone]}");
+  for (const auto * name : {"supine", "prone"}) {
+    const auto csv = path.string() + "." + name + ".csv";
+    const auto pitch_y = std::string(name) == "supine" ? "-0.70710678" : "0.70710678";
+    std::ofstream(csv) << "0,0,0,0,0,0,1,0\n0,0,0,0," << pitch_y << ",0,0.70710678,0\n";
+    behaviors[name] = YAML::Clone(behaviors["mimic_run"]);
+    behaviors[name]["motion_file"] = csv;
+    behaviors[name]["time_start"] = 0.02;
+  }
+  std::ofstream(path) << root;
+  return path;
+}
+
 class ModeControllerFixture
 {
 public:
   explicit ModeControllerFixture(
     bool require_heartbeat = true, bool prefer_teleop = true,
     const std::string & initial = "Damping")
+  : ModeControllerFixture(write_root_config(prefer_teleop, initial), require_heartbeat) {}
+
+  explicit ModeControllerFixture(const std::filesystem::path & path, bool require_heartbeat = true)
   {
-    root_config_ =
-      std::make_unique<ai_sapiens_sim2real::RootConfig>(write_root_config(prefer_teleop, initial));
+    root_config_ = std::make_unique<ai_sapiens_sim2real::RootConfig>(path);
 
     shared_data_.joint_map.controller_joint_names = {"joint"};
     shared_data_.resize(1U, 1U);
@@ -177,6 +208,19 @@ public:
   void release_startup_gate()
   {
     shared_data_.teleop.input_code = kReadyPoseInputCode;
+    update_controller();
+  }
+
+  void set_orientation(const Eigen::Quaternionf & orientation)
+  {
+    shared_data_.sensors.orientation = orientation;
+    shared_data_.sensors.compute_projected_gravity();
+  }
+
+  void request_get_up()
+  {
+    shared_data_.teleop.input_code = kMimicInputCode;
+    shared_data_.teleop.selector_code = kGetUpSelectorCode;
     update_controller();
   }
 
@@ -229,6 +273,8 @@ public:
 using mode_controller_test::ModeControllerFixture;
 using mode_controller_test::kMimicInputCode;
 using mode_controller_test::kMimicSquatSelectorCode;
+using mode_controller_test::kProne;
+using mode_controller_test::kSupine;
 using mode_controller_test::kVelocityInputCode;
 
 TEST(RejectedRequestGate, BlocksUntilExplicitlyRearmed)
@@ -500,6 +546,7 @@ TEST(ModeController, LatchedCommandPublishFaultRevokesApiAndKeepsDamping)
   fixture.update_controller();
   const auto status = fixture.controller_->status_snapshot();
   EXPECT_EQ(status.active_state, "Damping");
+  EXPECT_TRUE(fixture.shared_data_.mode.active_policy_name.empty());
   EXPECT_STREQ(status.authority, "MANUAL");
   EXPECT_STREQ(status.last_transition_reason, "command_publish_fault");
 
@@ -791,22 +838,78 @@ TEST(PolicyEntryValidator, ConfiguredStartTimeSelectsEntryOrientation)
   target.mimic = true;
   target.policy_name = "mimic_run";
   EXPECT_FALSE(validator.evaluate(target, Eigen::Quaternionf::Identity(), true).allowed());
-  const Eigen::Quaternionf lying(Eigen::AngleAxisf(1.57079632679f, Eigen::Vector3f::UnitY()));
-  EXPECT_TRUE(validator.evaluate(target, lying, true).allowed());
-  std::filesystem::remove(path);
-  std::filesystem::remove(path.string() + ".csv");
+  EXPECT_TRUE(validator.evaluate(target, kProne, true).allowed());
 }
 
 TEST(ModeController, LyingOrientationAllowsReadyPoseToVelocity)
 {
-  for (float pitch : {1.5707963f, -1.5707963f}) {
+  for (const auto & pose : {kProne, kSupine}) {
     ModeControllerFixture fixture;
     fixture.release_startup_gate();
-    fixture.shared_data_.sensors.orientation = Eigen::Quaternionf(
-      Eigen::AngleAxisf(pitch, Eigen::Vector3f::UnitY()));
-    fixture.shared_data_.sensors.compute_projected_gravity();
+    fixture.set_orientation(pose);
     fixture.shared_data_.teleop.input_code = kVelocityInputCode;
     fixture.update_controller();
     EXPECT_EQ(fixture.controller_->status_snapshot().active_state, "Velocity");
   }
+}
+
+TEST(RootConfig, PolicyAssetsIncludeCandidatesAndExcludeSelector)
+{
+  const ai_sapiens_sim2real::RootConfig config(mode_controller_test::write_get_up_config());
+  std::multiset<std::string> names;
+  for (const auto & behavior : config.policy_behaviors()) {
+    names.insert(behavior.name);
+  }
+  const std::multiset<std::string> expected{"velocity_policy", "mimic_run", "supine", "prone"};
+  EXPECT_EQ(names, expected);
+}
+
+TEST(ModeController, RejectedGetUpNeedsFreshInputAfterPoseRecovers)
+{
+  ModeControllerFixture fixture(mode_controller_test::write_get_up_config());
+  fixture.release_startup_gate();
+  fixture.request_get_up();
+  const auto & mode = fixture.shared_data_.mode;
+  ASSERT_EQ(mode.active_state_name, "ReadyPose");
+  EXPECT_TRUE(mode.active_policy_name.empty());
+
+  fixture.set_orientation(kSupine);
+  fixture.update_controller();
+  EXPECT_EQ(mode.active_state_name, "ReadyPose");
+  fixture.release_startup_gate();
+  fixture.request_get_up();
+  EXPECT_EQ(mode.active_policy_name, "supine");
+}
+
+TEST(ModeController, SameGetUpModeSelectsOncePerEntryFromConfiguredStartFrames)
+{
+  ModeControllerFixture fixture(mode_controller_test::write_get_up_config());
+  fixture.release_startup_gate();
+  fixture.set_orientation(kSupine);
+  fixture.request_get_up();
+  const auto & mode = fixture.shared_data_.mode;
+  ASSERT_EQ(mode.active_state_name, "MimicGetUp");
+  EXPECT_EQ(mode.active_policy_name, "supine");
+
+  fixture.set_orientation(kProne);
+  fixture.update_controller();
+  EXPECT_EQ(mode.active_policy_name, "supine");
+
+  fixture.release_startup_gate();
+  ASSERT_EQ(mode.active_state_name, "ReadyPose");
+  EXPECT_TRUE(mode.active_policy_name.empty());
+  fixture.request_get_up();
+  EXPECT_EQ(mode.active_state_name, "MimicGetUp");
+  EXPECT_EQ(mode.active_policy_name, "prone");
+}
+
+TEST(ModeController, GetUpServiceUsesOrientationWhenRequestIsApplied)
+{
+  ModeControllerFixture fixture(mode_controller_test::write_get_up_config());
+  ASSERT_TRUE(fixture.enter_api());
+  ASSERT_TRUE(fixture.controller_->set_mode_by_name("MimicGetUp").success);
+  fixture.set_orientation(kProne);
+  fixture.update_controller();
+  EXPECT_EQ(fixture.shared_data_.mode.active_state_name, "MimicGetUp");
+  EXPECT_EQ(fixture.shared_data_.mode.active_policy_name, "prone");
 }
