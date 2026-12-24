@@ -2,6 +2,10 @@
 Changelog for package ai_sapiens_description
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.8.1 (2026-12-24)
+------------------
+* None
+
 0.8.0 (2026-12-23)
 ------------------
 * Configured all six K1 channels for synchronous 1 kHz operation over
