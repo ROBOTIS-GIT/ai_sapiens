@@ -28,6 +28,8 @@
 #include "ai_sapiens_sim2real/controllers/mode_controller.hpp"
 #include "ai_sapiens_sim2real/shared_control_data.hpp"
 
+using ai_sapiens_sim2real::ModeControllerOptions;
+
 namespace mode_controller_test
 {
 
@@ -178,11 +180,12 @@ class ModeControllerFixture
 {
 public:
   explicit ModeControllerFixture(
-    bool require_heartbeat = true, bool prefer_teleop = true,
+    ModeControllerOptions options = {}, bool prefer_teleop = true,
     const std::string & initial = "Damping")
-  : ModeControllerFixture(write_root_config(prefer_teleop, initial), require_heartbeat) {}
+  : ModeControllerFixture(write_root_config(prefer_teleop, initial), options) {}
 
-  explicit ModeControllerFixture(const std::filesystem::path & path, bool require_heartbeat = true)
+  explicit ModeControllerFixture(
+    const std::filesystem::path & path, ModeControllerOptions options = {})
   {
     root_config_ = std::make_unique<ai_sapiens_sim2real::RootConfig>(path);
 
@@ -197,7 +200,7 @@ public:
 
     node_ = std::make_shared<rclcpp::Node>("mode_controller_test");
     controller_ = std::make_unique<ai_sapiens_sim2real::ModeController>(
-      node_, *root_config_, &shared_data_, require_heartbeat);
+      node_, *root_config_, &shared_data_, options);
   }
 
   void update_controller()
@@ -477,6 +480,44 @@ TEST(ModeController, TeleopTransitionRunsAfterStartupInputIsSafe)
   EXPECT_EQ(fixture.shared_data_.mode.active_policy_name, "velocity_policy");
 }
 
+TEST(ModeController, BadOrientationTriggersDampingByDefault)
+{
+  ModeControllerFixture fixture;
+  fixture.release_startup_gate();
+  fixture.shared_data_.teleop.input_code = kVelocityInputCode;
+  fixture.update_controller();
+  ASSERT_EQ(fixture.controller_->status_snapshot().active_state, "Velocity");
+
+  fixture.shared_data_.sensors.projected_gravity = Eigen::Vector3f::UnitZ();
+  fixture.update_controller();
+
+  const auto status = fixture.controller_->status_snapshot();
+  EXPECT_EQ(status.active_state, "Damping");
+  EXPECT_STREQ(status.last_transition_reason, "bad_orientation");
+}
+
+TEST(ModeController, DisablingBadOrientationPreservesMimicEntryAndActionLimitChecks)
+{
+  ModeControllerOptions options;
+  options.bad_orientation_failsafe_enabled = false;
+  ModeControllerFixture fixture(options);
+  fixture.release_startup_gate();
+  fixture.shared_data_.teleop.input_code = kVelocityInputCode;
+  fixture.update_controller();
+  fixture.set_orientation(Eigen::Quaternionf(Eigen::AngleAxisf(3.1F, Eigen::Vector3f::UnitY())));
+  fixture.update_controller();
+  ASSERT_EQ(fixture.controller_->status_snapshot().active_state, "Velocity");
+
+  fixture.shared_data_.teleop.input_code = kMimicInputCode;
+  fixture.shared_data_.teleop.selector_code = kMimicSquatSelectorCode;
+  fixture.update_controller();
+  EXPECT_EQ(fixture.controller_->status_snapshot().active_state, "Velocity");
+
+  fixture.shared_data_.requests.action_limit_exceeded = true;
+  fixture.update_controller();
+  EXPECT_EQ(fixture.controller_->status_snapshot().active_state, "Damping");
+}
+
 TEST(ModeController, DampingRequestOverridesTeleopTransition)
 {
   ModeControllerFixture fixture;
@@ -519,7 +560,7 @@ TEST(ModeController, EmergencyCommandUsesConfiguredGainsWithoutChangingState)
 
 TEST(ModeController, ReadyPoseStartupUsesDampingGainsForEmergencyAndFailsafe)
 {
-  ModeControllerFixture fixture(true, true, "ReadyPose");
+  ModeControllerFixture fixture({}, true, "ReadyPose");
   auto & data = fixture.shared_data_;
   ASSERT_EQ(data.mode.active_state_name, "ReadyPose");
   fixture.controller_->reset();
@@ -607,7 +648,9 @@ TEST(ModeController, ApiEntryRejectsNonNeutralTeleopVelocity)
 
 TEST(ModeController, OptionalHeartbeatAllowsServiceWithNoHeartbeat)
 {
-  ModeControllerFixture fixture(false);
+  ModeControllerOptions options;
+  options.require_api_heartbeat = false;
+  ModeControllerFixture fixture(options);
   fixture.release_startup_gate();
   fixture.shared_data_.teleop.api_mode_requested = true;
   fixture.update_controller();
@@ -748,7 +791,7 @@ TEST(ModeController, FreshCommandFromPreviousSessionCannotDriveAfterReentry)
 
 TEST(ModeController, DisabledStickOverrideKeepsApiVelocityAndStopsOnTimeout)
 {
-  ModeControllerFixture fixture(true, false);
+  ModeControllerFixture fixture(ModeControllerOptions{}, false);
   ASSERT_TRUE(fixture.enter_api());
   auto & data = fixture.shared_data_;
   data.api.velocity_commands.x() = 0.3F;

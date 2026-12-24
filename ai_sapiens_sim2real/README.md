@@ -90,7 +90,7 @@ the child's time window expires. Other conditions remain inherited.
 An optional `within: 1.0` limits a teleop transition to the first second after
 state entry, including the deadline. API service requests are independent of this limit.
 
-A `mimic` behavior can use `select_by_orientation: [mimic_get_up_supine, mimic_get_up_prone]`
+A `mimic` behavior can use `select_by_orientation: [mimic_get_up_face_up, mimic_get_up_face_down]`
 to select the closest starting tilt at entry. If none is within 35°, entry is
 rejected. K1 teleop goes through `ReadyPose` from `Damping`, so verify that
 transition from both lying poses in simulation before hardware tests.
@@ -270,6 +270,7 @@ Useful launch arguments include:
 | `joint_command_topic` | `/joint_group_impedance_controller/commands` | Command output. |
 | `command_publisher_enabled` | `true` | Enables hardware command publishing. |
 | `enforce_position_limits` | `false` | Applies active-policy position limits. |
+| `bad_orientation_failsafe_enabled` | `true` | Switch to Damping on excessive tilt during policy execution. Does not affect Mimic entry checks. |
 | `thread_priority` | `50` | Requested FIFO realtime priority. |
 | `lock_memory` | `true` | Requests memory locking for the RT thread. |
 | `require_api_heartbeat` | `true` | Require an advancing heartbeat for API authority. |
