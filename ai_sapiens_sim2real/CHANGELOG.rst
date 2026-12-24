@@ -2,6 +2,16 @@
 Changelog for package ai_sapiens_sim2real
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.8.1 (2026-12-24)
+------------------
+* Updated the K1 lie-down and get-up policy and motion files under
+  ``mimic/lie_and_get_up``.
+* Renamed ``MimicLieProne`` to ``MimicLieFaceDown`` and ``MimicLieSupine`` to
+  ``MimicLieFaceUp``. Selectors 201 and 202 are unchanged.
+* Added the ``bad_orientation_failsafe_enabled`` launch argument (default
+  ``true``). Disabling it preserves Mimic entry checks and action limits.
+* Contributors: Kiwoong Park
+
 0.8.0 (2026-12-23)
 ------------------
 * Added ``select_by_orientation`` for Mimic motions. K1 selector 200 chooses

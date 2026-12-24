@@ -2,6 +2,14 @@
 Changelog for package ai_sapiens
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.8.1 (2026-12-24)
+------------------
+* Updated the K1 lie-down and get-up policy and renamed the lie-down
+  modes to ``MimicLieFaceDown`` and ``MimicLieFaceUp``.
+* Made the Sim2Real bad orientation failsafe configurable at launch.
+  It remains enabled by default.
+* Contributors: Kiwoong Park
+
 0.8.0 (2026-12-23)
 ------------------
 * Enabled synchronous 1 kHz control over DYNAMIXEL Hub UDP on all K1 revisions.

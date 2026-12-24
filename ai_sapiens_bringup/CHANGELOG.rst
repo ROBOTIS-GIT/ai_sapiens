@@ -2,6 +2,10 @@
 Changelog for package ai_sapiens_bringup
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.8.1 (2026-12-24)
+------------------
+* None
+
 0.8.0 (2026-12-23)
 ------------------
 * Added ``control_cpu`` to set CPU affinity for the controller update loop.

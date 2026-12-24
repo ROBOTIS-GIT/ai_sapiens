@@ -118,6 +118,10 @@ def generate_launch_description():
             description='Clamp published commands to active policy position limits'
         ),
         DeclareLaunchArgument(
+            'bad_orientation_failsafe_enabled', default_value='true', choices=['true', 'false'],
+            description='Switch to Damping on excessive tilt during policy execution'
+        ),
+        DeclareLaunchArgument(
             'require_api_heartbeat',
             default_value='true',
             description='Require an advancing heartbeat for API authority'
@@ -178,6 +182,8 @@ def generate_launch_description():
             'joint_command_topic': LaunchConfiguration('joint_command_topic'),
             'command_publisher_enabled': LaunchConfiguration('command_publisher_enabled'),
             'enforce_position_limits': LaunchConfiguration('enforce_position_limits'),
+            'bad_orientation_failsafe_enabled': LaunchConfiguration(
+                'bad_orientation_failsafe_enabled'),
             'require_api_heartbeat': LaunchConfiguration('require_api_heartbeat'),
             'api_heartbeat_topic': LaunchConfiguration('api_heartbeat_topic'),
             'api_heartbeat_timeout': LaunchConfiguration('api_heartbeat_timeout'),

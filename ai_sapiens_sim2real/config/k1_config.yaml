@@ -69,8 +69,8 @@ selectors:
   mimic_selector:
     table:
       200: MimicGetUp
-      201: MimicLieProne
-      202: MimicLieSupine
+      201: MimicLieFaceDown
+      202: MimicLieFaceUp
       203: MimicSquat
       204: MimicDance1
       205: MimicDance2
@@ -130,8 +130,8 @@ state_machine:
     MimicGetUp:
       parent: Mimic
       run: mimic_get_up
-    MimicLieProne:
-      run: mimic_lie_prone
+    MimicLieFaceDown:
+      run: mimic_lie_face_down
       transitions:
         - when: DampingRequested
           to: Damping
@@ -140,8 +140,8 @@ state_machine:
         - when: VelocityRequested
           to: Velocity
           within: 3.0
-    MimicLieSupine:
-      run: mimic_lie_supine
+    MimicLieFaceUp:
+      run: mimic_lie_face_up
       transitions:
         - when: DampingRequested
           to: Damping
@@ -228,24 +228,24 @@ state_behaviors:
 
   mimic_get_up:
     kind: mimic
-    select_by_orientation: [mimic_get_up_supine, mimic_get_up_prone]
-  mimic_get_up_supine:
+    select_by_orientation: [mimic_get_up_face_up, mimic_get_up_face_down]
+  mimic_get_up_face_up:
     kind: mimic
-    asset: mimic/lie_down_and_get_up
-    motion: get_up_supine.csv
-  mimic_get_up_prone:
+    asset: mimic/lie_and_get_up
+    motion: get_up_face_up.csv
+  mimic_get_up_face_down:
     kind: mimic
-    asset: mimic/lie_down_and_get_up
-    motion: get_up_prone.csv
-  mimic_lie_prone:
+    asset: mimic/lie_and_get_up
+    motion: get_up_face_down.csv
+  mimic_lie_face_down:
     kind: mimic
-    asset: mimic/lie_down_and_get_up
-    motion: lie_prone.csv
+    asset: mimic/lie_and_get_up
+    motion: lie_face_down.csv
     on_complete: Damping
-  mimic_lie_supine:
+  mimic_lie_face_up:
     kind: mimic
-    asset: mimic/lie_down_and_get_up
-    motion: lie_supine.csv
+    asset: mimic/lie_and_get_up
+    motion: lie_face_up.csv
     on_complete: Damping
   mimic_squat:
     kind: mimic
