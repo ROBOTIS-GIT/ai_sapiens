@@ -46,6 +46,12 @@ namespace ai_sapiens_sim2real
 // Defined in root_config.hpp; referenced here only by const ref.
 class RootConfig;
 
+struct ModeControllerOptions
+{
+  bool require_api_heartbeat{true};
+  bool bad_orientation_failsafe_enabled{true};
+};
+
 // ModeController is the per-tick "decide" stage of the control loop, over two
 // orthogonal axes:
 //   - Authority (authority_) : WHO commands -> Manual / ApiWarmup / Api
@@ -66,7 +72,7 @@ public:
   ModeController(
     rclcpp::Node::SharedPtr node,
     const RootConfig & root_config,
-    SharedControlData * shared_data, bool require_api_heartbeat = true);
+    SharedControlData * shared_data, ModeControllerOptions options = {});
 
   void update(const rclcpp::Time & /*time*/, const rclcpp::Duration & /*period*/);
   void reset() override;
@@ -246,10 +252,7 @@ private:
     return current_behavior_kind_ == BehaviorKind::Policy && requests_->action_limit_exceeded;
   }
 
-  bool is_policy_orientation_unsafe() const
-  {
-    return current_behavior_kind_ == BehaviorKind::Policy && is_orientation_unsafe();
-  }
+  bool should_trigger_orientation_failsafe() const;
 
   StateRequest make_damping_state_request(TransitionReason reason) const
   {
@@ -301,7 +304,6 @@ private:
   }
 
   bool is_mimic_state() const;
-  bool is_orientation_unsafe() const;
   PolicyEntryResult evaluate_state_entry(const StateRequest & request) const;
   bool is_transition_allowed(BehaviorKind from, BehaviorKind to) const;
 
@@ -319,6 +321,7 @@ private:
   void run_posture();
 
   rclcpp::Node::SharedPtr node_;
+  const ModeControllerOptions options_;
   // Read-only whole-state view; writes go only through the block pointers below.
   const SharedControlData * state_;
   ModeDecision * mode_;

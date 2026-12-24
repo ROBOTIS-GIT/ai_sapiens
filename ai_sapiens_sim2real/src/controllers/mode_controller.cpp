@@ -24,8 +24,9 @@ namespace ai_sapiens_sim2real
 ModeController::ModeController(
   rclcpp::Node::SharedPtr node,
   const RootConfig & root_config,
-  SharedControlData * shared_data, bool require_api_heartbeat)
+  SharedControlData * shared_data, ModeControllerOptions options)
 : node_(node),
+  options_(options),
   state_(shared_data),
   mode_(&shared_data->mode),
   requests_(&shared_data->requests),
@@ -34,7 +35,7 @@ ModeController::ModeController(
 {
   service_request_gate_.init();
   initialize_joint_counts();
-  configure_mode_runtime(root_config, require_api_heartbeat);
+  configure_mode_runtime(root_config, options_.require_api_heartbeat);
   enter_initial_state(TransitionReason::Initial);
 }
 
@@ -266,7 +267,7 @@ std::optional<ModeController::TransitionReason> ModeController::failsafe_reason(
   if (is_policy_action_limit_exceeded()) {
     return TransitionReason::ActionLimit;
   }
-  if (is_policy_orientation_unsafe()) {
+  if (should_trigger_orientation_failsafe()) {
     return TransitionReason::BadOrientation;
   }
 
@@ -936,8 +937,14 @@ bool ModeController::is_mimic_state() const
   return mode_state_machine_.is_mimic_state(mode_->active_state_name);
 }
 
-bool ModeController::is_orientation_unsafe() const
+bool ModeController::should_trigger_orientation_failsafe() const
 {
+  if (!options_.bad_orientation_failsafe_enabled ||
+    current_behavior_kind_ != BehaviorKind::Policy)
+  {
+    return false;
+  }
+
   float limit_angle = 2.0f;
   if (is_mimic_state()) {
     if (time_in_state() < std::chrono::milliseconds(500)) {

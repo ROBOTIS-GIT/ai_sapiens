@@ -270,6 +270,7 @@ Useful launch arguments include:
 | `joint_command_topic` | `/joint_group_impedance_controller/commands` | Command output. |
 | `command_publisher_enabled` | `true` | Enables hardware command publishing. |
 | `enforce_position_limits` | `false` | Applies active-policy position limits. |
+| `bad_orientation_failsafe_enabled` | `true` | Switch to Damping on excessive tilt during policy execution. Does not affect Mimic entry checks. |
 | `thread_priority` | `50` | Requested FIFO realtime priority. |
 | `lock_memory` | `true` | Requests memory locking for the RT thread. |
 | `require_api_heartbeat` | `true` | Require an advancing heartbeat for API authority. |

@@ -81,10 +81,10 @@ void Sim2RealNode::declare_node_parameters()
   node_->declare_parameter<double>("imu_timeout", 0.5);
   node_->declare_parameter<double>("joint_states_timeout", 0.5);
 
-  rcl_interfaces::msg::ParameterDescriptor input_rate_descriptor;
-  input_rate_descriptor.read_only = true;
-  node_->declare_parameter<double>("imu_expected_rate_hz", 1000.0, input_rate_descriptor);
-  node_->declare_parameter<double>("joint_states_expected_rate_hz", 1000.0, input_rate_descriptor);
+  rcl_interfaces::msg::ParameterDescriptor read_only_descriptor;
+  read_only_descriptor.read_only = true;
+  node_->declare_parameter<double>("imu_expected_rate_hz", 1000.0, read_only_descriptor);
+  node_->declare_parameter<double>("joint_states_expected_rate_hz", 1000.0, read_only_descriptor);
 
   node_->declare_parameter<int>("thread_priority", 50);
   node_->declare_parameter<bool>("lock_memory", true);
@@ -93,14 +93,13 @@ void Sim2RealNode::declare_node_parameters()
   node_->declare_parameter<bool>("status_log_enabled", false);
   node_->declare_parameter<bool>("detailed_status_log", false);
   node_->declare_parameter<bool>("debug_publish_enabled", false);
-  rcl_interfaces::msg::ParameterDescriptor diagnostics_descriptor;
-  diagnostics_descriptor.read_only = true;
-  node_->declare_parameter<std::string>("action_fault_directory", "", diagnostics_descriptor);
+  node_->declare_parameter<std::string>("action_fault_directory", "", read_only_descriptor);
   node_->declare_parameter<double>("debug_publish_rate", 50.0);
   node_->declare_parameter<std::string>(
     "joint_command_topic", "/joint_group_impedance_controller/commands");
   node_->declare_parameter<bool>("command_publisher_enabled", true);
   node_->declare_parameter<bool>("enforce_position_limits", false);
+  node_->declare_parameter<bool>("bad_orientation_failsafe_enabled", true, read_only_descriptor);
   node_->declare_parameter<std::string>(
     "api_heartbeat_topic", "/ai_sapiens/api_heartbeat");
   node_->declare_parameter<bool>("require_api_heartbeat", true);
@@ -142,7 +141,10 @@ NodeOptions Sim2RealNode::read_node_options() const
   options.command_publisher_enabled =
     node_->get_parameter("command_publisher_enabled").as_bool();
   options.enforce_position_limits = node_->get_parameter("enforce_position_limits").as_bool();
-  options.require_api_heartbeat = node_->get_parameter("require_api_heartbeat").as_bool();
+  options.mode_controller_options.require_api_heartbeat =
+    node_->get_parameter("require_api_heartbeat").as_bool();
+  options.mode_controller_options.bad_orientation_failsafe_enabled =
+    node_->get_parameter("bad_orientation_failsafe_enabled").as_bool();
   options.api_heartbeat_topic =
     node_->get_parameter("api_heartbeat_topic").as_string();
   options.api_heartbeat_timeout =
@@ -167,6 +169,9 @@ void Sim2RealNode::log_startup_options() const
   RCLCPP_INFO(node_->get_logger(), "Config: %s", options_.config_path.c_str());
   RCLCPP_INFO(node_->get_logger(), "IMU topic: %s", options_.imu_topic.c_str());
   RCLCPP_INFO(node_->get_logger(), "Joint states topic: %s", options_.joint_states_topic.c_str());
+  if (!options_.mode_controller_options.bad_orientation_failsafe_enabled) {
+    RCLCPP_WARN(node_->get_logger(), "Bad orientation failsafe disabled for all policies");
+  }
   if (!options_.teleop_input_plugin.empty()) {
     RCLCPP_INFO(
       node_->get_logger(), "Teleop plugin override: %s",
@@ -283,7 +288,7 @@ void Sim2RealNode::wait_for_teleop_input()
 void Sim2RealNode::add_mode_controller()
 {
   mode_controller_ = std::make_shared<ModeController>(
-    node_, *root_config_, shared_data_, options_.require_api_heartbeat);
+    node_, *root_config_, shared_data_, options_.mode_controller_options);
   control_loop_->set_mode_controller(mode_controller_);
 }
 
